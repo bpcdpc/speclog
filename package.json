@@ -1,0 +1,31 @@
+{
+  "name": "speclog",
+  "version": "0.0.1",
+  "description": "Spec 뷰어에 git 이력을 엔드포인트 단위로 보여주는 로컬 API 문서 도구",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "speclog": "dist/cli/index.js"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*",
+    "!dist/**/*.map"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --enable-source-maps --test dist",
+    "lint": "eslint src",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@types/node": "^26.5.0",
+    "eslint": "^10.10.0",
+    "prettier": "^3.9.6",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.70.0"
+  }
+}
