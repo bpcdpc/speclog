@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SpecLog 와이어프레임 v0.1</title>
+<style>
+  :root { --s1:#fff; --s2:#f4f4f5; --s3:#e4e4e7; --bd:#d4d4d8; --bd2:#a1a1aa; --t1:#27272a; --t2:#52525b; --t3:#a1a1aa; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:40px 24px 80px; background:#fafafa; color:var(--t1); font-family:"Pretendard",system-ui,-apple-system,sans-serif; }
+  .wrap { max-width:960px; margin:0 auto; }
+  .page-title { font-size:20px; font-weight:600; margin:0 0 4px; }
+  .page-sub { font-size:13px; color:var(--t3); margin:0 0 40px; }
+  .screen { margin-bottom:56px; }
+  .screen-title { font-size:16px; font-weight:600; margin:0 0 3px; }
+  .screen-note { font-size:12px; color:var(--t3); margin:0 0 14px; }
+  .frame { border:1px solid var(--bd2); border-radius:10px; background:var(--s1); overflow:hidden; }
+  .body { padding:24px; }
+  .center { display:flex; flex-direction:column; align-items:center; gap:12px; min-height:220px; justify-content:center; }
+  .box { border:1px solid var(--bd); border-radius:6px; background:var(--s2); }
+  .fld { height:34px; border:1px solid var(--bd); border-radius:6px; background:var(--s2); display:flex; align-items:center; padding:0 12px; font-size:12px; color:var(--t3); }
+  .btn { height:32px; border:1px solid var(--bd2); border-radius:6px; background:var(--s3); display:inline-flex; align-items:center; justify-content:center; font-size:12px; color:var(--t2); padding:0 12px; }
+  .btn.sm { height:24px; font-size:11px; padding:0 8px; }
+  .t { font-size:14px; color:var(--t1); }
+  .row { display:flex; gap:10px; align-items:center; }
+  .tag { font-size:11px; border:1px solid var(--bd); border-radius:4px; padding:2px 7px; color:var(--t2); white-space:nowrap; }
+  .line { height:7px; background:var(--bd); border-radius:4px; }
+  .bar { height:46px; display:flex; align-items:center; gap:10px; padding:0 16px; font-size:14px; color:var(--t2); background:var(--s1); border-bottom:1px solid var(--bd); }
+  .cols { display:flex; height:500px; }
+  .sidecol { flex-shrink:0; position:relative; }
+  .left { width:205px; border-right:1px solid var(--bd); overflow:hidden; }
+  .cen { flex:1; min-width:0; overflow:hidden; }
+  .right { width:260px; border-left:1px solid var(--bd); overflow:hidden; }
+  .m { display:inline-flex; justify-content:center; min-width:40px; font-size:10px; font-weight:700; border:1px solid var(--bd2); border-radius:4px; padding:1px 4px; color:var(--t2); background:var(--s3); flex-shrink:0; }
+  .ep { display:flex; align-items:center; gap:8px; padding:7px 12px; font-size:12px; color:var(--t2); font-family:ui-monospace,monospace; }
+  .ep.del { color:var(--t3); }
+  .mark { margin-left:auto; font-size:11px; color:var(--t3); font-family:ui-monospace,monospace; }
+  .sec { font-size:11px; font-weight:600; letter-spacing:.04em; color:var(--t3); margin:18px 0 8px; }
+  .tl { position:relative; padding-left:22px; }
+  .tl::before { content:""; position:absolute; left:7px; top:6px; bottom:6px; border-left:2px solid var(--bd); }
+  .tl-row { position:relative; padding:8px 0; }
+  .tl-row::before { content:""; position:absolute; left:-19px; top:13px; width:10px; height:10px; border-radius:50%; background:var(--bd2); border:2px solid var(--s1); }
+  .tl-head { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; font-size:12px; color:var(--t1); }
+  .sha { font-family:ui-monospace,monospace; font-size:11px; color:var(--t3); }
+  .tl-sub { font-size:11px; color:var(--t3); margin-top:3px; }
+  .tl-rec { font-size:12px; color:var(--t2); margin-top:3px; }
+  .diffline { font-size:11px; font-family:ui-monospace,monospace; color:var(--t2); }
+  .q { font-size:12px; color:var(--t1); margin:6px 0 4px; }
+  .band { display:flex; align-items:center; gap:10px; padding:7px 16px; font-size:12px; color:var(--t2); background:var(--s3); border-bottom:1px solid var(--bd); }
+  .dot { display:inline-flex; align-items:center; gap:5px; font-size:11px; color:var(--t2); }
+  .dot::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--bd2); }
+  .inline-form { border:1px dashed var(--bd2); border-radius:6px; padding:10px; margin-top:6px; background:var(--s1); }
+  .warn { border:1px dashed var(--bd2); border-radius:6px; padding:8px 12px; font-size:12px; color:var(--t2); background:var(--s2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="page-title">SpecLog 와이어프레임 v0.1</h1>
+  <p class="page-sub">구조 전용, 디자인 없음. 3컬럼과 리사이즈는 SpecNote 이관. 이력 저장소 없음 — 시간축은 git log, 스펙 시점은 git show. 마커 + ~ - 는 실제로는 초록/노랑/빨강 (디자인 토큰), 취소선 없음</p>
+
+  <!-- ① 개요 -->
+  <div class="screen">
+    <p class="screen-title">① 3컬럼 — 개요 (엔드포인트 미선택)</p>
+    <p class="screen-note">사이드바에 HEAD 대비 미커밋 마커(+ ~ -). 개요는 요약, 폴러 상태, 미커밋 변경(접힘 기본, 기록 불가), 시간축(git log 형), MCP 스니펫</p>
+    <div class="frame">
+      <div class="bar">
+        <span style="font-size:15px;font-weight:600;color:var(--t1);">{S} 수강신청 시스템</span>
+        <div style="flex:1;"></div>
+        <div class="box" style="width:140px;height:30px;display:flex;align-items:center;padding:0 10px;font-size:11px;color:var(--t3);">🔒 Bearer 토큰</div>
+        <span class="dot">수집 중</span>
+      </div>
+      <div class="cols" style="height:600px;">
+        <div class="sidecol left">
+          <div style="padding:10px 12px;border-bottom:1px solid var(--bd);"><div class="box" style="height:30px;display:flex;align-items:center;padding:0 9px;font-size:11px;color:var(--t3);">🔍 엔드포인트 검색</div></div>
+          <div style="padding:6px 0;">
+            <div style="padding:6px 12px;font-size:10px;font-weight:600;color:var(--t3);">▾ COURSES (6)</div>
+            <div class="ep"><span class="m">GET</span>/courses</div>
+            <div class="ep"><span class="m">POST</span>/courses</div>
+            <div class="ep"><span class="m">GET</span>/courses/{id}<span class="mark">~</span></div>
+            <div class="ep"><span class="m">POST</span>/courses/{id}/waitlist<span class="mark">+</span></div>
+            <div class="ep del"><span class="m">DEL</span>/courses/{id}/waitlist<span class="mark">-</span></div>
+            <div style="padding:6px 12px;font-size:10px;font-weight:600;color:var(--t3);">▾ USERS (4)</div>
+            <div class="ep"><span class="m">GET</span>/users</div>
+          </div>
+          <div style="padding:10px 12px;font-size:11px;color:var(--t3);border-top:1px solid var(--bd);">이력에만 있는 엔드포인트 2개 보기</div>
+        </div>
+        <div class="cen">
+          <div class="body">
+            <div class="t" style="font-size:17px;font-weight:600;">수강신청 시스템</div>
+            <div style="font-size:12px;color:var(--t3);margin-top:3px;">OpenAPI 3.0.1 · 스펙 버전 1.4.0</div>
+            <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:6px;">
+              <span class="tag">GET 12</span><span class="tag">POST 6</span><span class="tag">PUT 3</span><span class="tag">PATCH 2</span><span class="tag">DELETE 3</span>
+              <span style="font-size:12px;color:var(--t3);">엔드포인트 26개 (삭제 2) · 태그 5</span>
+            </div>
+            <div class="row" style="margin-top:10px;"><span class="dot">수집 중 — 마지막 성공 5초 전</span></div>
+            <div style="font-size:11px;color:var(--t3);margin-top:4px;">AI 키 없음 — ANTHROPIC_API_KEY 를 설정하면 질문이 구체화됩니다</div>
+
+            <div class="box" style="margin-top:16px;padding:10px 12px;">
+              <div class="row" style="justify-content:space-between;"><span style="font-size:12px;font-weight:600;color:var(--t1);">미커밋 스펙 변경 2건</span><span class="btn sm">펼치기 ▾</span></div>
+              <div class="diffline" style="margin-top:6px;">~ GET /courses/{id} &nbsp; + 응답에 waitlistCount</div>
+              <div class="diffline">+ POST /courses/{id}/waitlist</div>
+              <div style="font-size:11px;color:var(--t3);margin-top:6px;">커밋하면 아래 시간축에 나타납니다</div>
+            </div>
+
+            <div class="row" style="justify-content:space-between;margin-top:8px;"><p class="sec" style="margin:0;">시간축</p><span class="btn sm">두 커밋 비교</span></div>
+            <div class="tl" style="margin-top:8px;">
+              <div class="tl-row">
+                <div class="tl-head"><span class="sha">a3f9c2</span><b>feat: 대기열 기능 추가</b></div>
+                <div class="tl-sub">me@x.com · 08-29 14:02 · 변경 4건 (+2 ~1 -1)</div>
+                <div class="row" style="margin-top:5px;"><span class="btn sm">펼치기 ▾</span><span class="btn sm">이 시점 보기</span><span class="btn sm">기록 추가</span></div>
+              </div>
+              <div class="tl-row">
+                <div class="tl-head"><span class="sha">b7e1d0</span><b>refactor: 에러 응답 형식 RFC 9457 통일</b></div>
+                <div class="tl-sub">kim@x.com · 08-25 11:40 · 변경 12건 (~12)</div>
+              </div>
+              <div class="tl-row">
+                <div class="tl-head"><span class="sha">9d02b3</span><b>feat: 강좌 상세 API</b></div>
+                <div class="tl-sub">me@x.com · 06-02 09:00 · 변경 1건 (+1)</div>
+              </div>
+            </div>
+
+            <p class="sec">MCP</p>
+            <div class="row"><div class="fld" style="flex:1;font-family:ui-monospace,monospace;">{ "mcpServers": { "speclog": … } }</div><span class="btn">복사</span></div>
+          </div>
+        </div>
+        <div class="sidecol right" style="width:16px;border-left:1px solid var(--bd);background:var(--s2);"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ② 시간축 행 펼침 -->
+  <div class="screen">
+    <p class="screen-title">② 시간축 행 펼침</p>
+    <p class="screen-note">커밋 메시지 본문, 직전 스펙 커밋 대비 엔드포인트별 diff, 기록, [기록 추가], 재연결 제안</p>
+    <div class="frame">
+      <div class="body">
+        <div class="tl">
+          <div class="tl-row">
+            <div class="tl-head"><span class="sha">a3f9c2</span><b>feat: 대기열 기능 추가</b><span class="btn sm" style="margin-left:auto;">접기 ▴</span></div>
+            <div class="tl-sub">me@x.com · 08-29 14:02</div>
+            <div style="font-size:12px;color:var(--t2);margin:10px 0;line-height:1.6;">대기열 오픈 대비. 프론트에서 대기 인원을 보여줘야 해서<br>waitlistCount를 응답에 넣었다.</div>
+
+            <div style="border-top:1px solid var(--bd);padding-top:10px;">
+              <div class="row"><span class="m" style="min-width:46px;">GET</span><span class="diffline" style="color:var(--t1);">/courses/{id}</span><span class="mark">~ 수정</span></div>
+              <div class="diffline" style="margin:4px 0 2px 8px;">+ 응답 200: waitlistCount (integer)</div>
+              <div class="tl-rec" style="margin-left:8px;">📝 "폴링 방식. 웹소켓은 인프라 부담" <span style="color:var(--t3);">me@x.com</span></div>
+              <div style="margin:6px 0 0 8px;"><span class="btn sm">기록 추가</span></div>
+            </div>
+            <div style="border-top:1px solid var(--bd);margin-top:10px;padding-top:10px;">
+              <div class="row"><span class="m" style="min-width:46px;">POST</span><span class="diffline" style="color:var(--t1);">/courses/{id}/waitlist</span><span class="mark">+ 추가</span></div>
+              <div style="margin:6px 0 0 8px;"><span class="btn sm">기록 추가</span></div>
+            </div>
+            <div style="border-top:1px solid var(--bd);margin-top:10px;padding-top:10px;">
+              <div class="row"><span class="diffline" style="color:var(--t1);">이름이 바뀐 것 같습니다</span></div>
+              <div class="diffline" style="margin:4px 0 0 8px;">- GET /users/{id} &nbsp;→&nbsp; + GET /members/{id}</div>
+              <div class="row" style="margin:6px 0 0 8px;"><span class="btn sm">같은 엔드포인트로 잇기</span><span class="btn sm">별개로 둔다</span></div>
+            </div>
+            <div style="border-top:1px solid var(--bd);margin-top:10px;padding-top:10px;" class="row">
+              <span style="font-size:12px;color:var(--t3);">이 버전 전체에 대한 기록</span><span class="btn sm" style="margin-left:auto;">기록 추가</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ③ 상세 + 이력 + 인라인 기록 -->
+  <div class="screen">
+    <p class="screen-title">③ 3컬럼 — 엔드포인트 상세 + 이력 컬럼 (인라인 기록 추가)</p>
+    <p class="screen-note">우측은 이 키가 바뀐 커밋만. [기록 추가]는 그 자리에서 인라인 폼 — 모달 아님</p>
+    <div class="frame">
+      <div class="bar">
+        <span style="font-size:15px;font-weight:600;color:var(--t1);">{S} 수강신청 시스템</span>
+        <div style="flex:1;"></div>
+        <div class="box" style="width:140px;height:30px;display:flex;align-items:center;padding:0 10px;font-size:11px;color:var(--t3);">🔒 Bearer 토큰</div>
+        <span class="dot">수집 중</span>
+      </div>
+      <div class="cols" style="height:540px;">
+        <div class="sidecol left">
+          <div style="padding:10px 12px;border-bottom:1px solid var(--bd);"><div class="box" style="height:30px;display:flex;align-items:center;padding:0 9px;font-size:11px;color:var(--t3);">🔍</div></div>
+          <div class="ep"><span class="m">GET</span>/courses</div>
+          <div class="ep" style="background:var(--s2);"><span class="m">GET</span>/courses/{id}</div>
+          <div class="ep"><span class="m">POST</span>/courses</div>
+        </div>
+        <div class="cen">
+          <div class="body">
+            <div class="row"><span class="m" style="min-width:52px;">GET</span><span class="t" style="font-family:ui-monospace,monospace;font-size:16px;">/courses/{id}</span></div>
+            <div style="font-size:12px;color:var(--t3);margin-top:4px;">강좌 상세 조회</div>
+            <p class="sec">Parameters</p>
+            <div class="row" style="margin-bottom:6px;"><span class="diffline">id* integer</span><div class="fld" style="flex:1;max-width:240px;height:28px;">1</div></div>
+            <p class="sec">Responses</p>
+            <div class="box" style="padding:10px 12px;">
+              <div class="diffline">200 · CourseResponse</div>
+              <div class="line" style="width:70%;margin-top:8px;"></div>
+              <div class="line" style="width:55%;margin-top:6px;"></div>
+            </div>
+            <div class="row" style="margin-top:14px;"><span class="btn">Execute</span><span style="font-size:11px;color:var(--t3);">→ specUrl origin으로 직접 요청</span></div>
+          </div>
+        </div>
+        <div class="sidecol right">
+          <div style="padding:12px 14px;border-bottom:1px solid var(--bd);font-size:12px;font-weight:600;color:var(--t1);">이 엔드포인트의 이력</div>
+          <div class="warn" style="margin:10px 14px 0;">⇄ 재연결됨: GET /users/{id} 의 이력 포함 <span class="btn sm" style="margin-left:6px;">해제</span></div>
+          <div class="tl" style="margin:12px 14px;">
+            <div class="tl-row">
+              <div class="tl-head"><span class="sha">a3f9c2</span><b style="font-size:11px;">feat: 대기열 기능 추가</b></div>
+              <div class="tl-sub">08-29</div>
+              <div class="diffline">+ 응답에 waitlistCount 추가</div>
+              <div class="inline-form">
+                <div class="q">Q. waitlistCount를 추가한 이유가 있나요?</div>
+                <div style="font-size:11px;color:var(--t3);">git: "feat: 대기열 기능 추가"</div>
+                <div class="fld" style="margin-top:6px;height:30px;"></div>
+                <div class="row" style="justify-content:flex-end;margin-top:6px;"><span class="btn sm">취소</span><span class="btn sm">저장</span></div>
+              </div>
+            </div>
+            <div class="tl-row">
+              <div class="tl-head"><span class="sha">4c1e9a</span><b style="font-size:11px;">refactor: 에러 형식 통일</b></div>
+              <div class="tl-sub">07-14</div>
+              <div class="diffline">~ 404 응답 형식 변경</div>
+              <div class="tl-rec">📝 "RFC 9457 통일 작업"</div>
+            </div>
+            <div class="tl-row">
+              <div class="tl-head"><span class="sha">9d02b3</span><b style="font-size:11px;">feat: 강좌 상세 API</b></div>
+              <div class="tl-sub">06-02</div>
+              <div class="diffline">+ 엔드포인트 추가</div>
+              <div style="margin-top:4px;"><span class="btn sm">기록 추가</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ④ 시점 선택 -->
+  <div class="screen">
+    <p class="screen-title">④ 시점 선택 상태</p>
+    <p class="screen-note">그 커밋의 spec.json 기준. 사이드바 마커(직전 스펙 커밋 대비). Try it out과 기록 추가 차단</p>
+    <div class="frame">
+      <div class="band">◷ <span class="sha">a3f9c2</span> (08-29) 시점의 스펙을 보는 중<div style="flex:1;"></div><span class="btn sm">최신으로</span></div>
+      <div class="cols" style="height:220px;">
+        <div class="sidecol left">
+          <div class="ep"><span class="m">GET</span>/courses</div>
+          <div class="ep"><span class="m">POST</span>/courses<span class="mark">~</span></div>
+          <div class="ep"><span class="m">GET</span>/courses/{id}<span class="mark">+</span></div>
+          <div class="ep del"><span class="m">DEL</span>/courses/{id}/waitlist<span class="mark">-</span></div>
+        </div>
+        <div class="cen"><div class="body"><div class="line" style="width:40%;"></div><div class="line" style="width:65%;margin-top:10px;"></div><div class="line" style="width:52%;margin-top:8px;"></div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑤ 커밋 비교 -->
+  <div class="screen">
+    <p class="screen-title">⑤ 커밋 비교</p>
+    <p class="screen-note">두 ref(태그, sha, 현재). 엔드포인트별 diff + 구간 커밋 제목 + 기록. CHANGELOG 초안 진입점</p>
+    <div class="frame">
+      <div class="band">v1.2 (<span class="sha">b7e1d0</span>) ↔ 현재<div style="flex:1;"></div><span class="btn sm">CHANGELOG 초안</span></div>
+      <div class="body">
+        <div class="row"><span class="m" style="min-width:46px;">GET</span><span class="diffline" style="color:var(--t1);">/courses/{id}</span><span class="mark">~ 수정</span></div>
+        <div class="diffline" style="margin:4px 0 2px;">+ 응답 200: waitlistCount (integer)</div>
+        <div class="tl-sub"><span class="sha">a3f9c2</span> "feat: 대기열 기능 추가"</div>
+        <div class="tl-rec">📝 "폴링 방식. 웹소켓은 인프라 부담"</div>
+        <div style="border-top:1px solid var(--bd);margin:12px 0;"></div>
+        <div class="row"><span class="m" style="min-width:46px;">POST</span><span class="diffline" style="color:var(--t1);">/courses</span><span class="mark">~ 수정</span></div>
+        <div class="diffline" style="margin:4px 0 2px;">~ 요청: credits 필수로 변경</div>
+        <div class="tl-sub"><span class="sha">c8811f</span> "fix: 학점 검증 서버로 이동"</div>
+        <div style="border-top:1px solid var(--bd);margin:12px 0;"></div>
+        <div class="row"><span class="m" style="min-width:46px;">DEL</span><span class="diffline" style="color:var(--t1);">/courses/{id}/waitlist</span><span class="mark">- 삭제</span></div>
+        <div class="tl-sub"><span class="sha">a3f9c2</span> "feat: 대기열 기능 추가"</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑥ 삭제된 엔드포인트 -->
+  <div class="screen">
+    <p class="screen-title">⑥ 삭제된 엔드포인트 — 이력 컬럼의 재연결 (③ 상단 띠가 해제)</p>
+    <p class="screen-note">현재 스펙에 없는 키. 후보는 유사도 순, 확정은 사용자</p>
+    <div class="frame">
+      <div class="cols" style="height:240px;">
+        <div class="sidecol left"><div class="ep del" style="background:var(--s2);"><span class="m">GET</span>/users/{id}</div></div>
+        <div class="cen"><div class="body"><div class="row"><span class="m" style="min-width:52px;">GET</span><span class="t" style="font-family:ui-monospace,monospace;color:var(--t3);">/users/{id}</span><span class="mark" style="margin-left:0;">-</span><span class="tag">현재 스펙에 없음</span></div><div class="line" style="width:55%;margin-top:14px;"></div></div></div>
+        <div class="sidecol right">
+          <div class="warn" style="margin:12px 14px;">⚠ 현재 스펙에 없는 엔드포인트입니다<div style="margin-top:8px;"><span class="btn sm">기록을 다른 엔드포인트로 잇기</span></div><div class="diffline" style="margin-top:8px;">후보: GET /members/{id}</div></div>
+          <div class="tl" style="margin:6px 14px;"><div class="tl-row"><div class="tl-head"><span class="sha">1a2b3c</span><b style="font-size:11px;">feat: 회원 조회</b></div><div class="tl-rec">📝 "권한 검사 로직 논의"</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑦ 예외 상태 -->
+  <div class="screen">
+    <p class="screen-title">⑦ 예외 상태</p>
+    <p class="screen-note">좌상: spec.json 없음 (전체) / 우상: 파싱 불가 (전체) / 좌하: 스펙 커밋 없음 (시간축 자리) / 우하: git 아님 (시간축 자리)</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+      <div class="frame"><div class="body center"><div class="t">아직 수집된 스펙이 없습니다</div><div style="font-size:12px;color:var(--t3);">dev 서버가 켜져 있는지 확인하세요</div><div class="row"><span class="diffline">http://localhost:3000/api-json</span><span class="btn sm">수정</span></div></div></div>
+      <div class="frame"><div class="body center"><div class="t">spec.json 이 깨져 있습니다</div><div style="font-size:12px;color:var(--t3);">머지 충돌일 수 있습니다. dev 서버를 켜면 다음 폴링이 복구합니다</div></div></div>
+      <div class="frame"><div class="body"><div class="t" style="font-weight:600;">수강신청 시스템</div><div class="box" style="margin-top:10px;padding:10px 12px;font-size:12px;font-weight:600;">미커밋 스펙 변경 26건</div><p class="sec">시간축</p><div class="box" style="padding:16px;text-align:center;"><div style="font-size:12px;color:var(--t2);">커밋된 스펙이 아직 없습니다</div><div style="font-size:11px;color:var(--t3);margin-top:4px;">spec.json 을 커밋하면 여기에 나타납니다</div></div></div></div>
+      <div class="frame"><div class="body"><div class="t" style="font-weight:600;">수강신청 시스템</div><p class="sec">시간축</p><div class="box" style="padding:16px;text-align:center;"><div style="font-size:12px;color:var(--t2);">git 저장소가 아니라 이력을 볼 수 없습니다</div></div></div></div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
