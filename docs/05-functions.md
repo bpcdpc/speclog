@@ -3,6 +3,7 @@
 | 버전 | 일시 | 변경 내용 |
 | --- | --- | --- |
 | v0.1 | 2026.09.07 MON | 최초 작성. 기능 요구사항 문서 v0.1, 저장 스키마 문서 v0.1 기준 |
+| v0.2 | 2026.09.19 SAT | `normalizeSpec` 긴 숫자 보존. 읽기 함수 CR 제거. `isSpecConflicted`, `stageSpec`, `runResolve` 추가 |
 
 실제로 작성할 함수의 목록이다. 시그니처는 TypeScript로 적되 세부 타입은 생략한다.
 API 명세 문서 의 HTTP 엔드포인트와 MCP 도구는 여기의 코어 함수를 그대로 노출한다.
@@ -49,7 +50,7 @@ src/
 
 | 함수 | 시그니처 | 역할 |
 | --- | --- | --- |
-| `normalizeSpec` | `(raw) => string` | 파싱 → 키 재귀 정렬(배열 제외) → 2칸 들여쓰기 → 끝 줄바꿈. 스키마 2절 |
+| `normalizeSpec` | `(raw) => string` | 파싱 → 키 재귀 정렬(배열 제외) → 2칸 들여쓰기 → 끝 줄바꿈. 유효숫자 16자리 이상 숫자 리터럴은 원문 보존. 스키마 2절 |
 | `sortKeysDeep` | `(value) => unknown` | |
 
 ### `git.ts`
@@ -63,9 +64,11 @@ src/
 | `readHeadSha` | `(dir) => Promise<string \| null>` | 커밋 감지 (폴러가 5초마다 비교) |
 | `readUserEmail` | `(dir) => Promise<string \| null>` | FR-2.9 |
 | `listSpecCommits` | `(dir) => Promise<Commit[]>` | `git log -- .speclog/spec.json`. sha, author, date, subject, body. 최신 위 |
-| `readSpecAt` | `(dir, ref) => Promise<string \| null>` | `git show <ref>:.speclog/spec.json`. `HEAD`, sha, 태그 |
+| `readSpecAt` | `(dir, ref) => Promise<string \| null>` | `git show <ref>:.speclog/spec.json`. `HEAD`, sha, 태그. CR 제거 (FR-2.14) |
 | `isSpecModified` | `(dir) => Promise<boolean>` | `git status --porcelain -- .speclog/spec.json` |
 | `didCommitTouchSpec` | `(dir, sha) => Promise<boolean>` | FR-4.10 판정용 |
+| `isSpecConflicted` | `(dir) => Promise<boolean>` | `git status --porcelain` 에서 `.speclog/spec.json` 이 `UU`. FR-9.4 |
+| `stageSpec` | `(dir) => Promise<void>` | `git add .speclog/spec.json`. FR-9.4 |
 
 ---
 
@@ -90,7 +93,7 @@ src/
 
 | 함수 | 시그니처 | 역할 |
 | --- | --- | --- |
-| `readWorkingSpec` | `(dir) => Promise<string \| null>` | 워킹 트리 `spec.json`. 없으면 `null` |
+| `readWorkingSpec` | `(dir) => Promise<string \| null>` | 워킹 트리 `spec.json`. 없으면 `null`. CR 제거 (FR-2.14) |
 | `writeWorkingSpec` | `(dir, normalized) => Promise<void>` | 덮어쓰기. FR-1.4 |
 | `writeSnapshot` | `(dir, normalized, hash) => Promise<void>` | 같은 해시 파일이 있으면 만들지 않는다 |
 | `isOversize` | `(bytes) => boolean` | 50MB. FR-1.5 |
@@ -246,6 +249,7 @@ sha 기준이라 캐시 무효화가 필요 없다.
 | `confirmCandidate` | `(candidate) => Promise<boolean>` | Y/n |
 | `promptSpecUrl` | `() => Promise<string>` | 스캔 실패 시 |
 | `openBrowser` | `(url) => Promise<void>` | |
+| `runResolve` | `(cwd) => Promise<void>` | `isSpecConflicted` 가 아니면 종료. `fetchSpec` 이 되면 `normalizeSpec` → `writeWorkingSpec`, 안 되면 `readSpecAt('HEAD')` → `writeWorkingSpec`. 그 뒤 `stageSpec`. FR-9.4 |
 
 ---
 
@@ -272,6 +276,7 @@ sha 기준이라 캐시 무효화가 필요 없다.
 | **5 커밋과 공유** | 미커밋 표시 | `getUncommittedChanges` → 사이드바 마커, 개요 블록 |
 | | 커밋 후 | `checkHead` → `head` 이벤트 → `startEventStream` 이 브라우저에 전달 → 브라우저가 `getTimeline` 재요청 |
 | | 누락 경고 | `detectStagingMiss` → `getPollerStatus` |
+| | 머지 충돌 | `runResolve` (→ `isSpecConflicted`, `fetchSpec` 또는 `readSpecAt`, `normalizeSpec`, `writeWorkingSpec`, `stageSpec`) |
 | **6 이력 탐색** | 시간축 | `getTimeline` (→ `listSpecCommits`, 커밋마다 `readSpecAt` → `diffSpecs` → `summarizeDiff`) |
 | | 펼침 | `getCommitDetail` (→ `diffSpecs`, entries 조인, `findRenameCandidates`) |
 | | 시점 보기 | `getSpecAt` → `listEndpoints`, 마커는 `diffSpecs`(직전 대비) |

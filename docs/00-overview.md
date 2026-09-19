@@ -3,6 +3,7 @@
 | 버전 | 일시 | 변경 내용 |
 | --- | --- | --- |
 | v0.1 | 2026.09.07 MON | 최초 작성 |
+| v0.2 | 2026.09.19 SAT | 6절: `.gitattributes` 내용. 13절: 머지 드라이버 |
 
 ---
 
@@ -113,7 +114,7 @@ git 이력                  ← 스펙이 바뀐 커밋 = 이력의 한 점
   entries.jsonl       # 기록. append-only                 [커밋]
   snapshots/          # 커밋 사이 중간 상태               [로컬 전용]
   .gitignore          # snapshots/
-  .gitattributes      # entries.jsonl merge=union
+  .gitattributes      # LF 고정, spec.json diff 접기, entries.jsonl union 머지
 ```
 
 - **`spec.json` 은 파생 데이터다.** 브랜치 머지에서 충돌하면 아무 쪽이나 택한다. 서버를 켜면
@@ -244,7 +245,7 @@ MCP(stdio)에는 해당하지 않는다.
 | 범용 AI 채팅창 | MCP가 담당한다 |
 | Try it out 서버 프록시 | 임의 대상 요청 중계기가 된다 |
 | SpecLog 자체 이력 저장소 (앵커, 등록부) | git이 한다 |
-| 자동 커밋, git hook 설치 | 사용자의 git 흐름에 개입하지 않는다 |
+| 자동 커밋, git hook, 머지 드라이버 설치 | 사용자의 git 흐름과 설정에 개입하지 않는다 |
 
 ---
 
