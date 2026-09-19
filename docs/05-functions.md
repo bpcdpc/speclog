@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | v0.1 | 2026.09.07 MON | 최초 작성. 기능 요구사항 문서 v0.1, 저장 스키마 문서 v0.1 기준 |
 | v0.2 | 2026.09.19 SAT | `normalizeSpec` 긴 숫자 보존. 읽기 함수 CR 제거. `isSpecConflicted`, `stageSpec`, `runResolve` 추가 |
+| v0.3 | 2026.09.19 SAT | `writeWorkingSpec`, `writeSnapshot` 원자적 쓰기. `runDefault` M1 범위 |
 
 실제로 작성할 함수의 목록이다. 시그니처는 TypeScript로 적되 세부 타입은 생략한다.
 API 명세 문서 의 HTTP 엔드포인트와 MCP 도구는 여기의 코어 함수를 그대로 노출한다.
@@ -94,8 +95,8 @@ src/
 | 함수 | 시그니처 | 역할 |
 | --- | --- | --- |
 | `readWorkingSpec` | `(dir) => Promise<string \| null>` | 워킹 트리 `spec.json`. 없으면 `null`. CR 제거 (FR-2.14) |
-| `writeWorkingSpec` | `(dir, normalized) => Promise<void>` | 덮어쓰기. FR-1.4 |
-| `writeSnapshot` | `(dir, normalized, hash) => Promise<void>` | 같은 해시 파일이 있으면 만들지 않는다 |
+| `writeWorkingSpec` | `(dir, normalized) => Promise<void>` | 임시 파일에 쓰고 rename. FR-1.4 |
+| `writeSnapshot` | `(dir, normalized, hash) => Promise<void>` | 같은 해시 파일이 있으면 만들지 않는다. 임시 파일에 쓰고 rename |
 | `isOversize` | `(bytes) => boolean` | 50MB. FR-1.5 |
 
 ### `entry-store.ts`
@@ -243,7 +244,7 @@ sha 기준이라 캐시 무효화가 필요 없다.
 
 | 함수 | 시그니처 | 역할 |
 | --- | --- | --- |
-| `runDefault` | `(cwd) => Promise<void>` | init 확인 → 설정 확보 → 폴러 + 서버 → 브라우저. FR-9.1 |
+| `runDefault` | `(cwd) => Promise<void>` | init 확인 → 설정 확보 → 폴러 + 서버 → 브라우저. FR-9.1. M1은 폴러만, 터미널 출력 |
 | `runInit` | `(cwd) => Promise<void>` | FR-9.2 |
 | `runMcp` | `(cwd) => Promise<void>` | FR-9.3 |
 | `confirmCandidate` | `(candidate) => Promise<boolean>` | Y/n |
