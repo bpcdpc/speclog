@@ -8,7 +8,13 @@ import { join } from "node:path";
 import { initJsonl } from "./jsonl.js";
 
 const GITIGNORE_CONTENT = "snapshots/\n";
-const GITATTRIBUTES_CONTENT = "entries.jsonl merge=union\n";
+// 저장 스키마 1절. eol=lf는 core.autocrlf를 이겨 blob과 체크아웃을 LF로 고정하고,
+// linguist-generated는 GitHub PR에서 spec.json diff를 접는다. merge=union은
+// 줄마다 독립인 entries.jsonl에만 쓴다 — spec.json에 쓰면 깨진 JSON이 된다
+const GITATTRIBUTES_CONTENT = `spec.json      text eol=lf linguist-generated=true
+entries.jsonl  text eol=lf merge=union
+config.json    text eol=lf
+`;
 
 export async function initSpeclogDir(dir: string): Promise<void> {
   await mkdir(dir, { recursive: true });

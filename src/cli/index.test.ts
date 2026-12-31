@@ -43,7 +43,9 @@ test("git 레포에서 init — 하위 디렉터리에서 실행해도 루트에
   );
   assert.equal(
     await readFile(join(speclog, ".gitattributes"), "utf8"),
-    "entries.jsonl merge=union\n",
+    "spec.json      text eol=lf linguist-generated=true\n" +
+      "entries.jsonl  text eol=lf merge=union\n" +
+      "config.json    text eol=lf\n",
   );
   assert.equal(
     await readFile(join(speclog, "entries.jsonl"), "utf8"),
