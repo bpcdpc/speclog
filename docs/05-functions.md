@@ -6,6 +6,7 @@
 | v0.2 | 2026.09.19 SAT | `normalizeSpec` 긴 숫자 보존. 읽기 함수 CR 제거. `isSpecConflicted`, `stageSpec`, `runResolve` 추가 |
 | v0.3 | 2026.09.19 SAT | `writeWorkingSpec`, `writeSnapshot` 원자적 쓰기. `runDefault` M1 범위 |
 | v0.4 | 2027.01.01 FRI | `isOversize` 응답 바이트 기준, 호출 순서. `checkHead` M1 범위. `resolveSpeclogDir` 비동기, `readRepoRoot`, `writeIfAbsent` 추가 |
+| v0.5 | 2027.01.01 FRI | `readRepoConfig` 높은 `version` 과 읽을 수 없는 파일에서 던짐. `writeRepoConfig` 인자 |
 
 실제로 작성할 함수의 목록이다. 시그니처는 TypeScript로 적되 세부 타입은 생략한다.
 API 명세 문서 의 HTTP 엔드포인트와 MCP 도구는 여기의 코어 함수를 그대로 노출한다.
@@ -116,8 +117,8 @@ src/
 
 | 함수 | 시그니처 | 역할 |
 | --- | --- | --- |
-| `readRepoConfig` | `(dir) => Promise<RepoConfig \| null>` | |
-| `writeRepoConfig` | `(dir, config) => Promise<void>` | FR-1.9 |
+| `readRepoConfig` | `(dir) => Promise<RepoConfig \| null>` | 없으면 `null`. `version` 이 아는 값보다 높으면 업그레이드 안내를 담아 던진다 (FR-2.15). 그 밖에 읽을 수 없어도 던진다 (FR-2.16) |
+| `writeRepoConfig` | `(dir, { specUrl }) => Promise<void>` | `version` 은 이 SpecLog가 아는 값으로 쓴다. FR-1.9 |
 | `readAiKey` | `() => string \| null` | `process.env.ANTHROPIC_API_KEY` |
 | `initSpeclogDir` | `(dir) => Promise<void>` | 디렉터리, `.gitignore`, `.gitattributes`, `entries.jsonl`. FR-2.10 |
 
