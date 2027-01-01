@@ -18,6 +18,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256Hex } from "../core/hash.js";
@@ -28,8 +29,12 @@ import {
   FetchSpecError,
   nextPollDelay,
   pollOnce,
-  type PollerState,
+  startPoller,
+  type PollerEvent,
 } from "./poller.js";
+
+// 가짜 타이머를 켜기 전에 잡아 둔 진짜 setTimeout
+const realSetTimeout = setTimeout;
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => void;
 
@@ -347,17 +352,8 @@ test("쓰기가 실패하면 write로 남고 다음 폴링에서 다시 쓴다",
   // spec.json 자리에 디렉터리가 있으면 쓰기가 실패한다
   await mkdir(join(dir, "spec.json"));
   const server = await serve(t, json(RAW_A));
-  // 디렉터리라 createPollerState의 읽기부터 실패한다.
-  // 기준 없이 시작한 상태를 직접 만든다
-  const fresh: PollerState = {
-    dir,
-    specUrl: server.url,
-    rawHash: null,
-    normalizedHash: null,
-    lastSuccessAt: null,
-    failureCount: 0,
-    problem: null,
-  };
+  // 읽을 수 없는 spec.json은 기준 없이 시작한다
+  const fresh = await createPollerState(dir, server.url);
 
   const failed = await pollOnce(fresh);
   assert.equal(failed.kind, "failed");
@@ -368,4 +364,294 @@ test("쓰기가 실패하면 write로 남고 다음 폴링에서 다시 쓴다",
   assert.equal((await pollOnce(fresh)).kind, "updated");
   assert.equal(await readSpec(dir), normalizeSpec(RAW_A));
   assert.equal(fresh.problem, null);
+});
+
+// --- startPoller ---
+// 간격은 가짜 타이머로 넘긴다. 가짜 타이머를 켠 채 실제 HTTP 요청을 보내면
+// Node의 HTTP 클라이언트가 만든 내부 타이머까지 가짜가 되고, 그 정리가 다음
+// 테스트의 타이머를 지운다. 그래서 여기서는 fetch를 바꿔 끼운다.
+// 실제 요청은 위의 fetchSpec, pollOnce 테스트가 확인한다
+
+const SPEC_URL = "http://localhost:3000/api-json";
+
+// 파일 쓰기와 git 실행은 실제로 일어나므로, 이벤트가 나오지 않는 폴링은
+// 잠깐 기다려서 끝난 것으로 본다
+function settle(): Promise<void> {
+  return new Promise((resolve) => realSetTimeout(resolve, 50));
+}
+
+function ok(body: string): () => Response {
+  return () => new Response(body, { status: 200 });
+}
+
+function unavailable(): Response {
+  return new Response(null, { status: 503 });
+}
+
+function fakeFetch(t: TestContext, initial: () => Response) {
+  const current = { make: initial, requests: 0 };
+  t.mock.method(globalThis, "fetch", async () => {
+    current.requests += 1;
+    return current.make();
+  });
+  return {
+    url: SPEC_URL,
+    respond(make: () => Response) {
+      current.make = make;
+    },
+    get requests() {
+      return current.requests;
+    },
+  };
+}
+
+// 이벤트를 모으고, 조건에 맞는 이벤트가 올 때까지 기다리게 해 준다
+function collect() {
+  const events: PollerEvent[] = [];
+  const waiters: { type: PollerEvent["type"]; done: () => void }[] = [];
+  return {
+    events,
+    onEvent(event: PollerEvent) {
+      events.push(event);
+      for (const waiter of waiters.splice(0)) {
+        if (waiter.type === event.type) {
+          waiter.done();
+        } else {
+          waiters.push(waiter);
+        }
+      }
+    },
+    next(type: PollerEvent["type"]): Promise<void> {
+      return new Promise((done) => waiters.push({ type, done }));
+    },
+  };
+}
+
+test("startPoller는 바로 첫 폴링을 하고 spec과 status를 알린다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const dir = await makeDir(t);
+  const server = fakeFetch(t, ok(RAW_A));
+  const log = collect();
+
+  const statusArrived = log.next("status");
+  const poller = startPoller(dir, server.url, log.onEvent);
+  t.after(() => poller.stop());
+  assert.equal(poller.getStatus().connected, false);
+  await statusArrived;
+
+  assert.deepEqual(
+    log.events.map((e) => e.type),
+    ["spec", "status"],
+  );
+  assert.deepEqual(log.events[0], {
+    type: "spec",
+    specHash: sha256Hex(normalizeSpec(RAW_A)),
+  });
+  const status = poller.getStatus();
+  assert.equal(status.connected, true);
+  assert.equal(status.problem, null);
+  assert.equal(status.specUrl, server.url);
+  assert.ok(status.lastSuccessAt instanceof Date);
+  assert.equal(await readSpec(dir), normalizeSpec(RAW_A));
+});
+
+test("5초 뒤에 다시 폴링하고, 바뀐 스펙만 알린다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const dir = await makeDir(t);
+  const server = fakeFetch(t, ok(RAW_A));
+  const log = collect();
+
+  const first = log.next("status");
+  const poller = startPoller(dir, server.url, log.onEvent);
+  t.after(() => poller.stop());
+  await first;
+
+  // 5초가 되기 전에는 요청하지 않는다
+  t.mock.timers.tick(4_999);
+  await settle();
+  assert.equal(server.requests, 1);
+
+  // 같은 응답 — 요청은 가지만 이벤트는 없다
+  t.mock.timers.tick(1);
+  await settle();
+  assert.equal(server.requests, 2);
+  assert.equal(log.events.length, 2);
+
+  server.respond(ok(RAW_B));
+  const changed = log.next("spec");
+  t.mock.timers.tick(5_000);
+  await changed;
+  assert.deepEqual(log.events.at(-1), {
+    type: "spec",
+    specHash: sha256Hex(normalizeSpec(RAW_B)),
+  });
+  // 상태는 그대로라 status는 처음 한 번뿐이다
+  assert.equal(log.events.filter((e) => e.type === "status").length, 1);
+});
+
+test("같은 실패가 이어지면 status를 한 번만 알리고 간격을 늘린다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const dir = await makeDir(t);
+  const server = fakeFetch(t, unavailable);
+  const log = collect();
+
+  const first = log.next("status");
+  const poller = startPoller(dir, server.url, log.onEvent);
+  t.after(() => poller.stop());
+  await first;
+  assert.deepEqual(log.events, [
+    {
+      type: "status",
+      status: {
+        connected: false,
+        lastSuccessAt: null,
+        problem: "request",
+        specUrl: server.url,
+      },
+    },
+  ]);
+
+  // 한 번 실패한 뒤의 간격은 10초다
+  t.mock.timers.tick(5_000);
+  await settle();
+  assert.equal(server.requests, 1);
+  t.mock.timers.tick(5_000);
+  await settle();
+  assert.equal(server.requests, 2);
+  assert.equal(log.events.length, 1);
+
+  // 서버가 돌아오면 spec과 status가 나온다. 두 번 실패한 뒤라 20초를 기다린다
+  server.respond(ok(RAW_A));
+  const recovered = log.next("status");
+  t.mock.timers.tick(20_000);
+  await recovered;
+  assert.deepEqual(
+    log.events.map((e) => e.type),
+    ["status", "spec", "status"],
+  );
+  assert.equal(poller.getStatus().connected, true);
+  assert.equal(poller.getStatus().problem, null);
+});
+
+test("응답이 JSON이 아니게 되면 status로 알린다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const dir = await makeDir(t);
+  const server = fakeFetch(t, ok(RAW_A));
+  const log = collect();
+
+  const first = log.next("status");
+  const poller = startPoller(dir, server.url, log.onEvent);
+  t.after(() => poller.stop());
+  await first;
+
+  server.respond(ok("<html></html>"));
+  const broken = log.next("status");
+  t.mock.timers.tick(5_000);
+  await broken;
+  const last = log.events.at(-1);
+  assert.ok(last?.type === "status");
+  assert.equal(last.status.connected, true);
+  assert.equal(last.status.problem, "invalid");
+});
+
+test("stop 뒤에는 요청도 이벤트도 없다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const dir = await makeDir(t);
+  const server = fakeFetch(t, ok(RAW_A));
+  const log = collect();
+
+  const first = log.next("status");
+  const poller = startPoller(dir, server.url, log.onEvent);
+  await first;
+  poller.stop();
+
+  t.mock.timers.tick(60_000);
+  await settle();
+  assert.equal(server.requests, 1);
+  assert.equal(log.events.length, 2);
+});
+
+function git(dir: string, ...args: string[]): string {
+  return execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=test",
+      "-c",
+      "user.email=test@example.com",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
+    { cwd: dir, encoding: "utf8" },
+  ).trim();
+}
+
+test("커밋하면 5초 안에 head를 알린다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const repo = await makeDir(t);
+  git(repo, "init", "-q");
+  git(repo, "commit", "-q", "--allow-empty", "-m", "first");
+  const dir = join(repo, ".speclog");
+  await mkdir(dir);
+  const server = fakeFetch(t, ok(RAW_A));
+  const log = collect();
+
+  const first = log.next("status");
+  const poller = startPoller(dir, server.url, log.onEvent);
+  t.after(() => poller.stop());
+  await first;
+
+  // HEAD가 그대로면 알리지 않는다
+  t.mock.timers.tick(5_000);
+  await settle();
+  assert.equal(log.events.filter((e) => e.type === "head").length, 0);
+
+  git(repo, "commit", "-q", "--allow-empty", "-m", "second");
+  const moved = log.next("head");
+  t.mock.timers.tick(5_000);
+  await moved;
+  assert.deepEqual(log.events.at(-1), {
+    type: "head",
+    sha: git(repo, "rev-parse", "HEAD"),
+  });
+});
+
+test("요청이 실패해 간격이 늘어나도 HEAD는 5초마다 본다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const repo = await makeDir(t);
+  git(repo, "init", "-q");
+  git(repo, "commit", "-q", "--allow-empty", "-m", "first");
+  const server = fakeFetch(t, unavailable);
+  const log = collect();
+
+  const first = log.next("status");
+  const poller = startPoller(repo, server.url, log.onEvent);
+  t.after(() => poller.stop());
+  await first;
+
+  git(repo, "commit", "-q", "--allow-empty", "-m", "second");
+  const moved = log.next("head");
+  t.mock.timers.tick(5_000);
+  await moved;
+  // 다음 요청은 10초 뒤라 아직 가지 않았다
+  assert.equal(server.requests, 1);
+});
+
+test("git 저장소가 아니어도 폴링은 돌고 head는 알리지 않는다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const dir = await makeDir(t);
+  const server = fakeFetch(t, ok(RAW_A));
+  const log = collect();
+
+  const first = log.next("status");
+  const poller = startPoller(dir, server.url, log.onEvent);
+  t.after(() => poller.stop());
+  await first;
+
+  t.mock.timers.tick(5_000);
+  await settle();
+  t.mock.timers.tick(5_000);
+  await settle();
+  assert.equal(log.events.filter((e) => e.type === "head").length, 0);
 });
