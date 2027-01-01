@@ -48,7 +48,7 @@ OpenAPI 스펙을 git 이력과 결합해 엔드포인트 단위 변경 이력�
 - tsconfig에 `"types": ["node"]` 필수 (TS 6은 @types/node를 자동 포함하지 않는다)
 - 테스트는 node:test로 컴파일된 dist를 실행한다. `node --test "dist/**/*.test.js"` 처럼 글롭으로 넘긴다. 디렉터리 인자는 실패한다
 - Prettier 기본, ESLint + typescript-eslint recommended. `docs/` 는 prettier 대상이 아니다
-- 네이티브 의존성 금지. 런타임 의존성 0을 유지한다. ULID와 긴 숫자 보존 스캐너는 직접 구현
+- 네이티브 의존성 금지. 런타임 의존성 0을 유지한다. ULID는 직접 구현한다. 긴 숫자 보존은 `JSON.parse` reviver의 `source` 와 `JSON.rawJSON` 으로 한다
 - 배치: src/core(파일시스템과 git만 의존), poller, server, mcp, cli, web(M2). 코어는 어댑터를 모르고 어댑터끼리도 서로 모른다
 
 ## 명령
@@ -56,7 +56,7 @@ OpenAPI 스펙을 git 이력과 결합해 엔드포인트 단위 변경 이력�
 - 빌드: `npm run build`
 - 테스트: `npm test` (빌드 포함)
 - 린트: `npm run lint`
-- 포맷: `npm run format` (src만. docs/ 는 .prettierignore)
+- 포맷: `npm run format` (레포 전체. `docs/` 와 `dist` 는 .prettierignore)
 
 ## 문서와 주석
 
