@@ -48,7 +48,7 @@ OpenAPI 스펙을 git 이력과 결합해 엔드포인트 단위 변경 이력�
 - tsconfig에 `"types": ["node"]` 필수 (TS 6은 @types/node를 자동 포함하지 않는다)
 - 테스트는 node:test로 컴파일된 dist를 실행한다. `node --test "dist/**/*.test.js"` 처럼 글롭으로 넘긴다. 디렉터리 인자는 실패한다
 - Prettier 기본, ESLint + typescript-eslint recommended. `docs/` 는 prettier 대상이 아니다
-- 네이티브 의존성 금지. 런타임 의존성 0을 유지한다. ULID와 긴 숫자 보존 스캐너는 직접 구현
+- 네이티브 의존성 금지. 런타임 의존성 0을 유지한다. ULID는 직접 구현한다. 긴 숫자 보존은 `JSON.parse` reviver의 `source` 와 `JSON.rawJSON` 으로 한다
 - 배치: src/core(파일시스템과 git만 의존), poller, server, mcp, cli, web(M2). 코어는 어댑터를 모르고 어댑터끼리도 서로 모른다
 
 ## 명령
@@ -56,7 +56,7 @@ OpenAPI 스펙을 git 이력과 결합해 엔드포인트 단위 변경 이력�
 - 빌드: `npm run build`
 - 테스트: `npm test` (빌드 포함)
 - 린트: `npm run lint`
-- 포맷: `npm run format` (src만. docs/ 는 .prettierignore)
+- 포맷: `npm run format` (레포 전체. `docs/` 와 `dist` 는 .prettierignore)
 
 ## 문서와 주석
 
@@ -98,8 +98,10 @@ OpenAPI 스펙을 git 이력과 결합해 엔드포인트 단위 변경 이력�
 
 ## 현재 상태 (바뀌면 갱신)
 
-- M0 완료. speclog@0.0.1 배포. 문서는 2026-09-19 기준 (04 v0.3, 01 v0.4, 02 v0.4, 05 v0.3, 06 v0.2, 00 v0.2)
+- M0 완료. speclog@0.0.1 배포. 문서는 2027-01-01 기준 (04 v0.4, 01 v0.5, 02 v0.4, 05 v0.3, 06 v0.2, 00 v0.2)
 - 구현 전 미결은 전부 닫혔다. 원자적 쓰기, CRLF, 긴 숫자, 되돌림 감지 한계, M1 실행 범위, UC-3 표기
-- M1 착수. 첫 조각은 `normalizeSpec`(저장 스키마 2절 4항 포함). 다음은 폴러, `speclog resolve`
+- M1 진행 중. `normalizeSpec`(저장 스키마 2절 4항 포함) 완료. 다음은 직렬화 안정성 검증, 그 뒤 저장 계층(`hash`, `ids`, `spec-store`), git 읽기 확장, `config.json` 읽기와 쓰기, 폴러, 포트 스캔과 `runDefault`, `speclog resolve` 순
+- M1에서 정했고 함수 목록 문서 반영이 남은 것: 50MB 판정은 응답 바이트 기준. 스테이징 누락 판정은 M1에서 빼고 M3에서 정한다
+- M1 미결: 요청 타임아웃 값, 스캔할 포트와 경로 목록, `speclog resolve` 가 다룰 충돌 상태(`UU` 외에 `AA`, `DU`, `UD`)
 - M1 검증: 직렬화 안정성 — 정규화 구현 후 샘플 NestJS 서버로 재시작과 재빌드 전후 해시 비교. git show 성능 — 합성 이력으로. diff 부담은 linguist-generated로 해결되어 검증 대상에서 뺐다
 - 다음 마일스톤 순서는 개요 15절 그대로. 이력이 중심이고 기록은 설명뿐이다
