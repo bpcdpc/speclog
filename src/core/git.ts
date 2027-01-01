@@ -23,3 +23,10 @@ export async function readRepoRoot(dir: string): Promise<string | null> {
 export async function isGitRepo(dir: string): Promise<boolean> {
   return (await readRepoRoot(dir)) !== null;
 }
+
+// 현재 HEAD의 커밋 sha. 폴러가 직전 값과 비교해 커밋, pull, 브랜치 이동을 감지한다 (FR-1.11).
+// 커밋이 하나도 없는 저장소에서는 null이다. --verify가 없으면 git이 실패하면서도
+// stdout에 "HEAD"를 찍는다
+export async function readHeadSha(dir: string): Promise<string | null> {
+  return runGit(dir, ["rev-parse", "--verify", "HEAD"]);
+}
