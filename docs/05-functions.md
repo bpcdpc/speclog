@@ -7,6 +7,7 @@
 | v0.3 | 2026.09.19 SAT | `writeWorkingSpec`, `writeSnapshot` 원자적 쓰기. `runDefault` M1 범위 |
 | v0.4 | 2027.01.01 FRI | `isOversize` 응답 바이트 기준, 호출 순서. `checkHead` M1 범위. `resolveSpeclogDir` 비동기, `readRepoRoot`, `writeIfAbsent` 추가 |
 | v0.5 | 2027.01.01 FRI | `readRepoConfig` 높은 `version` 과 읽을 수 없는 파일에서 던짐. `writeRepoConfig` 인자 |
+| v0.6 | 2027.01.01 FRI | 폴러: 간격 기준, 백오프 방식, 타임아웃 10초, 받는 도중 크기 확인, 쓰기 순서, 문제 종류, `status` 이벤트 시점 |
 
 실제로 작성할 함수의 목록이다. 시그니처는 TypeScript로 적되 세부 타입은 생략한다.
 API 명세 문서 의 HTTP 엔드포인트와 MCP 도구는 여기의 코어 함수를 그대로 노출한다.
@@ -213,15 +214,16 @@ sha 기준이라 캐시 무효화가 필요 없다.
 
 | 함수 | 시그니처 | 역할 |
 | --- | --- | --- |
-| `startPoller` | `(dir, specUrl, onEvent) => PollerHandle` | 5초 루프. `stop`, `getStatus` |
-| `pollOnce` | `(state) => Promise<PollResult>` | 요청 → 크기 확인 → 1차 해시 → 정규화 → 2차 해시 → `writeWorkingSpec` + `writeSnapshot`. HTTP 실패가 이어지면 요청 간격을 5초에서 최대 60초까지 늘리고 성공 시 5초로 복귀 |
-| `checkHead` | `(state) => Promise<boolean>` | `readHeadSha` 로 직전 값과 비교. **HTTP 백오프와 무관하게 5초 고정.** 바뀌면 `detectStagingMiss` 후 `head` 이벤트. M1은 `detectStagingMiss` 없이 `head` 이벤트만 |
-| `fetchSpec` | `(url) => Promise<string>` | 타임아웃 |
-| `getPollerStatus` | `(state) => PollerStatus` | 연결 여부, 마지막 성공 시각, 스테이징 누락 경고. FR-1.7 |
+| `startPoller` | `(dir, specUrl, onEvent) => PollerHandle` | 앞 요청이 끝난 뒤 5초 간격의 루프. 첫 폴링은 즉시 한다. `stop`, `getStatus` |
+| `pollOnce` | `(state) => Promise<PollResult>` | 요청(받는 도중 크기 확인) → 1차 해시 → 정규화 → 2차 해시 → `writeSnapshot` → `writeWorkingSpec`. 스냅샷을 먼저 쓴다 — 그 사이에 죽어도 재시작하면 `spec.json` 이 다시 쓰이고 스냅샷은 남아 있다. 직전 해시는 쓰기가 끝난 뒤 갱신한다. 요청이 실패하면 간격을 두 배씩 최대 60초까지 늘리고 응답을 받으면 5초로 복귀 |
+| `checkHead` | `(state) => Promise<boolean>` | `readHeadSha` 로 직전 값과 비교. **HTTP 백오프와 무관하게 5초 고정.** 바뀌면 `detectStagingMiss` 후 `head` 이벤트. M1은 `detectStagingMiss` 없이 `head` 이벤트만. HEAD를 읽지 못한 경우는 변화로 치지 않는다 |
+| `fetchSpec` | `(url) => Promise<string>` | 타임아웃 10초. 받은 바이트를 세다가 `isOversize` 가 참이 되면 요청을 끊는다. 요청 실패와 크기 초과를 가려서 던진다 |
+| `getPollerStatus` | `(state) => PollerStatus` | 연결 여부, 마지막 성공 시각, 문제 종류(요청 실패, JSON 아님, 크기 초과, 쓰기 실패), 스테이징 누락 경고. FR-1.7 |
 
 `state` — 직전 원본 해시, 직전 정규화 해시, 직전 HEAD sha, 마지막 성공 시각, 연속 실패 횟수.
 시작 시 `readWorkingSpec` 의 해시로 초기화한다 (FR-1.6). 폴러는 `spec`, `head`, `status`
-세 종류의 이벤트를 `onEvent` 로 낸다.
+세 종류의 이벤트를 `onEvent` 로 낸다. `status` 는 상태가 바뀔 때만 낸다. 마지막 성공 시각은
+응답을 받아 정규화까지 된 때다 — 내용이 직전과 같아 일찍 끝난 경우도 성공이다.
 
 ### `port-scanner.ts`
 
@@ -274,7 +276,7 @@ sha 기준이라 캐시 무효화가 필요 없다.
 | | 기동 | `startPoller` → `startServer` → `openBrowser` |
 | | E2 git 아님 | `isGitRepo` → 이력 비활성 |
 | **2 자동 수집** | 초기화 | `readWorkingSpec` → `sha256Hex` → state |
-| | 매 주기 | `pollOnce` → `fetchSpec` → `isOversize` → `sha256Hex` → `normalizeSpec` → `sha256Hex` → `writeWorkingSpec` + `writeSnapshot` (→ `newUlid`, `shortHash`, `snapshotFileName`) |
+| | 매 주기 | `pollOnce` → `fetchSpec` (→ `isOversize`) → `sha256Hex` → `normalizeSpec` → `sha256Hex` → `writeSnapshot` (→ `newUlid`, `shortHash`, `snapshotFileName`) → `writeWorkingSpec` |
 | | 커밋 감지 | `checkHead` (→ `readHeadSha`) → 바뀌면 `detectStagingMiss` (→ `didCommitTouchSpec`, `isSpecModified`) → `head` 이벤트 |
 | | 예외 | `getPollerStatus` 에 반영 |
 | **3 스펙 열람** | 목록 | `loadHistory` → `resolveCurrentSpec` → `parseSpec` → `buildSpecIndex` → `listEndpoints` |
