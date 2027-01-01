@@ -95,12 +95,16 @@ OpenAPI 스펙을 git 이력과 결합해 엔드포인트 단위 변경 이력�
 - speclog resolve의 checkout 처리: dirty한 spec.json은 버릴 게 아니라 커밋할 것
 - SpecNote SaaS 복귀: 가입, 접속, 정보 외부 유출, 비핵심 기능 완성도 부담
 - GitHub Issues를 저장소로: 복잡도
+- diff에서 `required` 같은 배열을 집합으로 비교(순서 무시): git이 diff로 잡는 변경을 speclog만 숨기게 됨
 
 ## 현재 상태 (바뀌면 갱신)
 
 - M0 완료. speclog@0.0.1 배포. 문서는 2027-01-01 기준 (04 v0.4, 01 v0.5, 02 v0.4, 05 v0.4, 06 v0.2, 00 v0.2)
 - 구현 전 미결은 전부 닫혔다. 원자적 쓰기, CRLF, 긴 숫자, 되돌림 감지 한계, M1 실행 범위, UC-3 표기
-- M1 진행 중. `normalizeSpec`(저장 스키마 2절 4항 포함) 완료. 다음은 직렬화 안정성 검증, 그 뒤 저장 계층(`hash`, `ids`, `spec-store`), git 읽기 확장, `config.json` 읽기와 쓰기, 폴러, 포트 스캔과 `runDefault`, `speclog resolve` 순
+- M1 진행 중. `normalizeSpec`(저장 스키마 2절 4항 포함)과 NestJS 직렬화 안정성 검증 완료. 다음은 저장 계층(`hash`, `ids`, `spec-store`), git 읽기 확장, `config.json` 읽기와 쓰기, 폴러, 포트 스캔과 `runDefault`, `speclog resolve` 순
 - M1 미결: 요청 타임아웃 값, 스캔할 포트와 경로 목록, `speclog resolve` 가 다룰 충돌 상태(`UU` 외에 `AA`, `DU`, `UD`)
-- M1 검증: 직렬화 안정성 — 정규화 구현 후 샘플 NestJS 서버로 재시작과 재빌드 전후 해시 비교. git show 성능 — 합성 이력으로. diff 부담은 linguist-generated로 해결되어 검증 대상에서 뺐다
+- 폴러 배포 전에 정할 것: `config.json` 의 `version` 이 자기가 아는 것보다 높으면 폴러가 `spec.json` 을 쓰지 않게 할지(첫 배포에 들어가야만 옛 버전의 덮어쓰기를 막는다). 재시작마다 값이 바뀌는 스펙의 안내 방식(README가 후보)
+- M1 검증 결과: NestJS 12는 재시작, 재빌드, watch 리로드, 다른 경로 재설치에서 정규화 해시가 같았다. swagger CLI 플러그인을 켠 구성도 같다. macOS, Node 24에서만 봤다. 샘플은 이 레포 옆의 `speclog-sample-nest`(로컬 전용), `scripts/verify.sh` 로 다시 돌린다. 데코레이터의 `default: new Date()` 와 `example: new Date()` 는 재시작마다 스펙을 바꾸며 정규화로 흡수할 수 없다
+- M1 검증 남은 것: FastAPI — 폴러 배포 전에, 2^53을 넘는 int64 값을 포함해서. 재시작마다 배열 순서가 흔들리는 프레임워크가 나오면 정규화에서 정렬할지 그때 다시 본다. git show 성능 — 합성 이력으로. diff 부담은 linguist-generated로 해결되어 검증 대상에서 뺐다
 - 다음 마일스톤 순서는 개요 15절 그대로. 이력이 중심이고 기록은 설명뿐이다
+- M3 미결: 엔드포인트 밖의 변경(`info`, `servers`, 최상위 `tags`, 안 쓰이는 스키마)만 있는 커밋을 시간축에서 어떻게 보일지
