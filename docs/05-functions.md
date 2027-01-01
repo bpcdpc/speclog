@@ -5,6 +5,7 @@
 | v0.1 | 2026.09.07 MON | 최초 작성. 기능 요구사항 문서 v0.1, 저장 스키마 문서 v0.1 기준 |
 | v0.2 | 2026.09.19 SAT | `normalizeSpec` 긴 숫자 보존. 읽기 함수 CR 제거. `isSpecConflicted`, `stageSpec`, `runResolve` 추가 |
 | v0.3 | 2026.09.19 SAT | `writeWorkingSpec`, `writeSnapshot` 원자적 쓰기. `runDefault` M1 범위 |
+| v0.4 | 2027.01.01 FRI | `isOversize` 응답 바이트 기준, 호출 순서. `checkHead` M1 범위. `resolveSpeclogDir` 비동기, `readRepoRoot`, `writeIfAbsent` 추가 |
 
 실제로 작성할 함수의 목록이다. 시그니처는 TypeScript로 적되 세부 타입은 생략한다.
 API 명세 문서 의 HTTP 엔드포인트와 MCP 도구는 여기의 코어 함수를 그대로 노출한다.
@@ -62,6 +63,7 @@ src/
 | 함수 | 시그니처 | 역할 |
 | --- | --- | --- |
 | `isGitRepo` | `(dir) => Promise<boolean>` | FR-4.11 |
+| `readRepoRoot` | `(dir) => Promise<string \| null>` | `git rev-parse --show-toplevel` |
 | `readHeadSha` | `(dir) => Promise<string \| null>` | 커밋 감지 (폴러가 5초마다 비교) |
 | `readUserEmail` | `(dir) => Promise<string \| null>` | FR-2.9 |
 | `listSpecCommits` | `(dir) => Promise<Commit[]>` | `git log -- .speclog/spec.json`. sha, author, date, subject, body. 최신 위 |
@@ -79,7 +81,7 @@ src/
 
 | 함수 | 시그니처 | 역할 |
 | --- | --- | --- |
-| `resolveSpeclogDir` | `(cwd) => string` | `<repo>/.speclog` |
+| `resolveSpeclogDir` | `(cwd) => Promise<string>` | git 루트의 `.speclog`. git 저장소가 아니면 `cwd` 기준 |
 | `snapshotFileName` | `(id, hash) => string` | `<ulid>-<hash12>.json` |
 
 ### `jsonl.ts`
@@ -97,7 +99,7 @@ src/
 | `readWorkingSpec` | `(dir) => Promise<string \| null>` | 워킹 트리 `spec.json`. 없으면 `null`. CR 제거 (FR-2.14) |
 | `writeWorkingSpec` | `(dir, normalized) => Promise<void>` | 임시 파일에 쓰고 rename. FR-1.4 |
 | `writeSnapshot` | `(dir, normalized, hash) => Promise<void>` | 같은 해시 파일이 있으면 만들지 않는다. 임시 파일에 쓰고 rename |
-| `isOversize` | `(bytes) => boolean` | 50MB. FR-1.5 |
+| `isOversize` | `(bytes) => boolean` | 응답의 바이트 수가 50MB(50 × 1024 × 1024)를 넘는지. 정규화 전에 본다. FR-1.5 |
 
 ### `entry-store.ts`
 
@@ -118,6 +120,12 @@ src/
 | `writeRepoConfig` | `(dir, config) => Promise<void>` | FR-1.9 |
 | `readAiKey` | `() => string \| null` | `process.env.ANTHROPIC_API_KEY` |
 | `initSpeclogDir` | `(dir) => Promise<void>` | 디렉터리, `.gitignore`, `.gitattributes`, `entries.jsonl`. FR-2.10 |
+
+### `fs-utils.ts`
+
+| 함수 | 시그니처 | 역할 |
+| --- | --- | --- |
+| `writeIfAbsent` | `(file, content) => Promise<void>` | 없을 때만 쓴다. `initSpeclogDir` 와 `initJsonl` 의 멱등성. FR-2.10 |
 
 ---
 
@@ -205,8 +213,8 @@ sha 기준이라 캐시 무효화가 필요 없다.
 | 함수 | 시그니처 | 역할 |
 | --- | --- | --- |
 | `startPoller` | `(dir, specUrl, onEvent) => PollerHandle` | 5초 루프. `stop`, `getStatus` |
-| `pollOnce` | `(state) => Promise<PollResult>` | 요청 → 1차 해시 → 정규화 → 2차 해시 → `writeWorkingSpec` + `writeSnapshot`. HTTP 실패가 이어지면 요청 간격을 5초에서 최대 60초까지 늘리고 성공 시 5초로 복귀 |
-| `checkHead` | `(state) => Promise<boolean>` | `readHeadSha` 로 직전 값과 비교. **HTTP 백오프와 무관하게 5초 고정.** 바뀌면 `detectStagingMiss` 후 `head` 이벤트 |
+| `pollOnce` | `(state) => Promise<PollResult>` | 요청 → 크기 확인 → 1차 해시 → 정규화 → 2차 해시 → `writeWorkingSpec` + `writeSnapshot`. HTTP 실패가 이어지면 요청 간격을 5초에서 최대 60초까지 늘리고 성공 시 5초로 복귀 |
+| `checkHead` | `(state) => Promise<boolean>` | `readHeadSha` 로 직전 값과 비교. **HTTP 백오프와 무관하게 5초 고정.** 바뀌면 `detectStagingMiss` 후 `head` 이벤트. M1은 `detectStagingMiss` 없이 `head` 이벤트만 |
 | `fetchSpec` | `(url) => Promise<string>` | 타임아웃 |
 | `getPollerStatus` | `(state) => PollerStatus` | 연결 여부, 마지막 성공 시각, 스테이징 누락 경고. FR-1.7 |
 
@@ -265,7 +273,7 @@ sha 기준이라 캐시 무효화가 필요 없다.
 | | 기동 | `startPoller` → `startServer` → `openBrowser` |
 | | E2 git 아님 | `isGitRepo` → 이력 비활성 |
 | **2 자동 수집** | 초기화 | `readWorkingSpec` → `sha256Hex` → state |
-| | 매 주기 | `pollOnce` → `fetchSpec` → `sha256Hex` → `normalizeSpec` → `sha256Hex` → `isOversize` → `writeWorkingSpec` + `writeSnapshot` (→ `newUlid`, `shortHash`, `snapshotFileName`) |
+| | 매 주기 | `pollOnce` → `fetchSpec` → `isOversize` → `sha256Hex` → `normalizeSpec` → `sha256Hex` → `writeWorkingSpec` + `writeSnapshot` (→ `newUlid`, `shortHash`, `snapshotFileName`) |
 | | 커밋 감지 | `checkHead` (→ `readHeadSha`) → 바뀌면 `detectStagingMiss` (→ `didCommitTouchSpec`, `isSpecModified`) → `head` 이벤트 |
 | | 예외 | `getPollerStatus` 에 반영 |
 | **3 스펙 열람** | 목록 | `loadHistory` → `resolveCurrentSpec` → `parseSpec` → `buildSpecIndex` → `listEndpoints` |
