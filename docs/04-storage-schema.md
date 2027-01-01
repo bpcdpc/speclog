@@ -6,6 +6,7 @@
 | v0.2 | 2026.09.08 TUE | 1절: 파일 지도가 최종 상태임을 명시     |
 | v0.3 | 2026.09.19 SAT | 1절: `.gitattributes` 내용 확정. 2절: CR 제거 해시, 긴 숫자 보존 |
 | v0.4 | 2027.01.01 FRI | 4절: 임시 파일 위치와 이름 |
+| v0.5 | 2027.01.01 FRI | 2절, 6절: `config.json` 필드 규칙, 높은 `version` 에서 쓰기 중단, 읽을 수 없는 파일 처리 |
 
 이 문서의 내용은 비가역이다. 파일에 한 번 쓰이면 형식을 바꿀 수 없다.
 이력은 저장하지 않는다 — git이 갖는다. SpecLog가 쓰는 파일은 셋이다. AI 키는 파일이 아니라
@@ -56,7 +57,7 @@ config.json    text eol=lf
 | jsonl 한 줄 | 유효한 JSON 객체 하나, LF 종결. 모든 줄에 타입 판별 필드 `t`                                                                                   |
 | append-only | 수정, 삭제 없음. 정정은 새 줄로 표현한다                                                                                                       |
 | 읽기        | `id` 로 dedupe (union merge가 만드는 중복 대비). 모르는 `t` 와 필드는 무시                                                                     |
-| version     | `config.json` 에 `version`, jsonl 첫 줄에 `{"t":"meta","version":1}`. 줄 형식을 호환 안 되게 바꿔야 할 때 옛 파일을 옛 규칙으로 읽기 위한 표시 |
+| version     | `config.json` 에 `version`, jsonl 첫 줄에 `{"t":"meta","version":1}`. 줄 형식을 호환 안 되게 바꿔야 할 때 옛 파일을 옛 규칙으로 읽기 위한 표시. `config.json` 의 `version` 은 쓰기를 막는 기준이기도 하다 (6절) |
 
 날것 CR은 JSON 텍스트에서 토큰 사이 공백으로만 올 수 있으므로 제거해도 의미가 바뀌지 않는다.
 폴러가 쓰는 문자열에는 CR이 없다.
@@ -157,6 +158,20 @@ FR-1.3의 정확한 정의. `spec.json` 의 내용, 해시, git diff의 안정�
   "specUrl": "http://localhost:3000/api-json"
 }
 ```
+
+| 필드 | 필수 | 내용 |
+| --- | --- | --- |
+| `version` | ✓ | 1 이상의 정수. 지금은 `1` |
+| `specUrl` | ✓ | http 또는 https URL |
+
+- **`version` 이 SpecLog가 아는 값보다 높으면 `spec.json` 과 `snapshots/` 를 쓰지 않는다.** 폴러와
+  `speclog resolve` 는 시작하지 않고 업그레이드를 안내한다. 정규화 사양이나 파일 형식을 호환 안 되게
+  바꿀 때 `version` 을 올리면, 옛 버전이 새 규칙으로 쓰인 `spec.json` 을 옛 규칙으로 덮어쓰지 않는다.
+  이 규칙은 `spec.json` 을 쓰는 첫 버전부터 있어야 한다 — 규칙이 없는 버전은 나중에 막을 방법이 없다
+- 파일이 있는데 읽을 수 없으면(JSON이 아님, 필수 필드가 없거나 형식이 다름) 없는 것으로 보지 않고
+  오류로 알린 뒤 멈춘다. 없는 것으로 보면 스캔이 다시 돌아 고칠 수 있던 설정을 덮어쓴다
+- 모르는 필드는 무시한다
+- 쓸 때는 2칸 들여쓰기에 끝 줄바꿈 하나, 키는 `version`, `specUrl` 순이다
 
 Try it out 대상은 `specUrl` 의 origin이다. 폴링 주기(5초)와 크기 상한(50MB)은
 설정이 아니라 상수다.
