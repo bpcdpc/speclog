@@ -99,9 +99,9 @@ OpenAPI 스펙을 git 이력과 결합해 엔드포인트 단위 변경 이력�
 
 ## 현재 상태 (바뀌면 갱신)
 
-- M0 완료. speclog@0.0.1 배포. 문서는 2027-01-01 기준 (04 v0.6, 01 v0.7, 02 v0.4, 05 v0.6, 06 v0.2, 00 v0.2)
+- M0 완료. speclog@0.0.1 배포. 문서는 2027-01-01 기준 (04 v0.6, 01 v0.7, 02 v0.4, 05 v0.7, 06 v0.2, 00 v0.2)
 - 구현 전 미결은 전부 닫혔다. 원자적 쓰기, CRLF, 긴 숫자, 되돌림 감지 한계, M1 실행 범위, UC-3 표기
-- M1 진행 중. `normalizeSpec`(저장 스키마 2절 4항 포함), NestJS 직렬화 안정성 검증, 저장 계층(`hash`, `ids`, `spec-store`), `readHeadSha`, `config.json` 읽기와 쓰기 완료. 다음은 폴러, 포트 스캔과 `runDefault`, `speclog resolve` 순
+- M1 진행 중. `normalizeSpec`(저장 스키마 2절 4항 포함), NestJS 직렬화 안정성 검증, 저장 계층(`hash`, `ids`, `spec-store`), `readHeadSha`, `config.json` 읽기와 쓰기, 폴러(`startPoller`, `pollOnce`, `checkHead`) 완료. 다음은 포트 스캔과 `runDefault`, `speclog resolve` 순
 - M1 미결: 스캔할 포트와 경로 목록, `speclog resolve` 가 다룰 충돌 상태(`UU` 외에 `AA`, `DU`, `UD`)
 - 폴러 배포 전에 정할 것: 재시작마다 값이 바뀌는 스펙의 안내 방식(README가 후보)
 - M1 검증 결과: NestJS 12는 재시작, 재빌드, watch 리로드, 다른 경로 재설치에서 정규화 해시가 같았다. swagger CLI 플러그인을 켠 구성도 같다. macOS, Node 24에서만 봤다. 샘플은 이 레포 옆의 `speclog-sample-nest`(로컬 전용), `scripts/verify.sh` 로 다시 돌린다. 데코레이터의 `default: new Date()` 와 `example: new Date()` 는 재시작마다 스펙을 바꾸며 정규화로 흡수할 수 없다
