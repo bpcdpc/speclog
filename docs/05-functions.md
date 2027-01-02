@@ -9,6 +9,7 @@
 | v0.5 | 2027.01.01 FRI | `readRepoConfig` 높은 `version` 과 읽을 수 없는 파일에서 던짐. `writeRepoConfig` 인자 |
 | v0.6 | 2027.01.01 FRI | 폴러: 간격 기준, 백오프 방식, 타임아웃 10초, 받는 도중 크기 확인, 쓰기 순서, 문제 종류, `status` 이벤트 시점 |
 | v0.7 | 2027.01.01 FRI | 폴러: `createPollerState`, `nextPollDelay` 추가, `state` 항목 |
+| v0.8 | 2027.01.02 SAT | 포트 스캔 목록과 방식, `probeSpec` 추가. `confirmCandidate` 를 `chooseCandidate` 로. `promptSpecUrl` 확인 절차. 폴러 상태의 원인 문구 |
 
 실제로 작성할 함수의 목록이다. 시그니처는 TypeScript로 적되 세부 타입은 생략한다.
 API 명세 문서 의 HTTP 엔드포인트와 MCP 도구는 여기의 코어 함수를 그대로 노출한다.
@@ -221,7 +222,7 @@ sha 기준이라 캐시 무효화가 필요 없다.
 | `fetchSpec` | `(url) => Promise<string>` | 타임아웃 10초. 받은 바이트를 세다가 `isOversize` 가 참이 되면 요청을 끊는다. 요청 실패와 크기 초과를 가려서 던진다 |
 | `createPollerState` | `(dir, specUrl) => Promise<PollerState>` | 시작 상태. 비교 기준을 `readWorkingSpec` 의 해시로 잡는다. 읽지 못하면 기준 없이 시작한다 |
 | `nextPollDelay` | `(state) => number` | 다음 요청까지의 간격. 요청 실패 횟수로 계산한다 |
-| `getPollerStatus` | `(state) => PollerStatus` | 연결 여부, 마지막 성공 시각, 문제 종류(요청 실패, JSON 아님, 크기 초과, 쓰기 실패), 스테이징 누락 경고. FR-1.7 |
+| `getPollerStatus` | `(state) => PollerStatus` | 연결 여부, 마지막 성공 시각, 문제 종류(요청 실패, JSON 아님, 크기 초과, 쓰기 실패)와 원인 문구, 스테이징 누락 경고. FR-1.7 |
 
 `state` — 직전 원본 해시, 직전 정규화 해시, 직전 HEAD sha, 연결 여부, 마지막 성공 시각, 연속 실패 횟수, 문제 종류.
 시작 시 `readWorkingSpec` 의 해시로 초기화한다 (FR-1.6). 폴러는 `spec`, `head`, `status`
@@ -232,7 +233,12 @@ sha 기준이라 캐시 무효화가 필요 없다.
 
 | 함수 | 시그니처 | 역할 |
 | --- | --- | --- |
-| `scanForSpec` | `() => Promise<SpecCandidate[]>` | 흔한 포트 × 경로. 제목, 엔드포인트 수 포함. FR-1.8 |
+| `scanForSpec` | `() => Promise<SpecCandidate[]>` | 열린 포트를 먼저 찾고 그 포트에만 경로를 요청한다. 제목, 엔드포인트 수 포함. FR-1.8 |
+| `probeSpec` | `(url) => Promise<SpecCandidate \| null>` | 주소 하나를 요청해 후보인지 본다. JSON 객체이고 `openapi` 문자열과 `paths` 객체가 있어야 한다. 타임아웃 2초 |
+
+포트는 3000~3009, 8000~8009, 8080~8089, 4000, 5000이다. 경로는 `/api-json`, `/docs-json`,
+`/swagger-json`, `/openapi.json`, `/v3/api-docs`, `/swagger/v1/swagger.json`, `/openapi/v1.json`,
+`/documentation/json` 이다. 목록에 없는 구성은 직접 입력한다. `swagger: "2.0"` 문서는 후보로 보지 않는다.
 
 ---
 
@@ -261,8 +267,8 @@ sha 기준이라 캐시 무효화가 필요 없다.
 | `runDefault` | `(cwd) => Promise<void>` | init 확인 → 설정 확보 → 폴러 + 서버 → 브라우저. FR-9.1. M1은 폴러만, 터미널 출력 |
 | `runInit` | `(cwd) => Promise<void>` | FR-9.2 |
 | `runMcp` | `(cwd) => Promise<void>` | FR-9.3 |
-| `confirmCandidate` | `(candidate) => Promise<boolean>` | Y/n |
-| `promptSpecUrl` | `() => Promise<string>` | 스캔 실패 시 |
+| `chooseCandidate` | `(candidates) => Promise<SpecCandidate \| null>` | 하나면 Y/n, 여럿이면 번호로 고른다. 거부하면 `null` |
+| `promptSpecUrl` | `() => Promise<string>` | 후보가 없거나 거부했을 때. `http://` 가 빠지면 붙인다. `probeSpec` 이 실패하면 이유를 보여주고 다시 묻는다 |
 | `openBrowser` | `(url) => Promise<void>` | |
 | `runResolve` | `(cwd) => Promise<void>` | `isSpecConflicted` 가 아니면 종료. `fetchSpec` 이 되면 `normalizeSpec` → `writeWorkingSpec`, 안 되면 `readSpecAt('HEAD')` → `writeWorkingSpec`. 그 뒤 `stageSpec`. FR-9.4 |
 
@@ -275,7 +281,7 @@ sha 기준이라 캐시 무효화가 필요 없다.
 | UC | 단계 | 함수 |
 | --- | --- | --- |
 | **1 최초 설정** | 실행 | `runDefault` → `resolveSpeclogDir` → `initSpeclogDir` (→ `initJsonl`) |
-| | 설정 확보 | `readRepoConfig` → 없으면 `scanForSpec` → `confirmCandidate` → 거부/실패 시 `promptSpecUrl` → `writeRepoConfig` |
+| | 설정 확보 | `readRepoConfig` → 없으면 `scanForSpec` (→ `probeSpec`) → `chooseCandidate` → 거부/실패 시 `promptSpecUrl` (→ `probeSpec`) → `writeRepoConfig` |
 | | 기동 | `startPoller` → `startServer` → `openBrowser` |
 | | E2 git 아님 | `isGitRepo` → 이력 비활성 |
 | **2 자동 수집** | 초기화 | `readWorkingSpec` → `sha256Hex` → state |
