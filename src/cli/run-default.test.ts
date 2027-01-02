@@ -206,6 +206,6 @@ test("모르는 명령에는 사용법을 보여준다", async (t) => {
   } catch (err) {
     const failed = err as { code: number; stdout: string };
     assert.equal(failed.code, 1);
-    assert.match(failed.stdout, /사용법: speclog \[init\]/);
+    assert.match(failed.stdout, /사용법: speclog \[init\|resolve\]/);
   }
 });
