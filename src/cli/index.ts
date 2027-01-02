@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 
-// index.ts — speclog CLI 진입점 (FR-9.2)
-// 서브커맨드를 읽어 라우팅한다. M0에서는 init 하나뿐이다
+// index.ts — speclog CLI 진입점
+// 서브커맨드를 읽어 라우팅한다. 인자가 없으면 수집을 시작한다 (FR-9.1, 9.2)
 
 import { initSpeclogDir } from "../core/config-store.js";
 import { isGitRepo } from "../core/git.js";
 import { resolveSpeclogDir } from "../core/paths.js";
+import { runDefault } from "./run-default.js";
 
 async function runInit(cwd: string): Promise<void> {
   const dir = await resolveSpeclogDir(cwd);
@@ -17,8 +18,16 @@ async function runInit(cwd: string): Promise<void> {
 }
 
 const command = process.argv[2];
-if (command === "init") runInit(process.cwd());
-else {
-  console.log("사용법: speclog init");
+try {
+  if (command === undefined) {
+    await runDefault(process.cwd());
+  } else if (command === "init") {
+    await runInit(process.cwd());
+  } else {
+    console.log("사용법: speclog [init]");
+    process.exitCode = 1;
+  }
+} catch (err) {
+  console.error(err instanceof Error ? err.message : String(err));
   process.exitCode = 1;
 }

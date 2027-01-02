@@ -59,54 +59,77 @@ async function probeBody(t: TestContext, body: string) {
   return probeSpec(`http://localhost:${port}/api-json`);
 }
 
+function rejected(reason: string) {
+  return { ok: false, reason };
+}
+
 test("probeSpec은 제목과 엔드포인트 수를 돌려준다", async (t) => {
   const port = await serve(t, at("/api-json", SPEC));
   const url = `http://localhost:${port}/api-json`;
   // 메서드만 센다. parameters와 summary는 엔드포인트가 아니다
   assert.deepEqual(await probeSpec(url), {
-    url,
-    title: "수강신청 시스템",
-    endpointCount: 3,
+    ok: true,
+    candidate: { url, title: "수강신청 시스템", endpointCount: 3 },
   });
 });
 
 test("제목이 없으면 title이 null이다", async (t) => {
-  const candidate = await probeBody(t, '{"openapi":"3.1.0","paths":{}}');
-  assert.equal(candidate?.title, null);
-  assert.equal(candidate?.endpointCount, 0);
+  const result = await probeBody(t, '{"openapi":"3.1.0","paths":{}}');
+  assert.ok(result.ok);
+  assert.equal(result.candidate.title, null);
+  assert.equal(result.candidate.endpointCount, 0);
 });
 
-test("Swagger 2.0 문서는 후보가 아니다", async (t) => {
+test("Swagger 2.0 문서는 후보가 아니고 이유를 알려준다", async (t) => {
   const body =
     '{"swagger":"2.0","info":{"title":"x"},"paths":{"/a":{"get":{}}}}';
-  assert.equal(await probeBody(t, body), null);
+  assert.deepEqual(
+    await probeBody(t, body),
+    rejected("Swagger 2.0 문서입니다. OpenAPI 3만 받습니다"),
+  );
 });
 
 test("paths가 없거나 객체가 아니면 후보가 아니다", async (t) => {
-  assert.equal(await probeBody(t, '{"openapi":"3.0.0"}'), null);
-  assert.equal(await probeBody(t, '{"openapi":"3.0.0","paths":[]}'), null);
+  const reason = rejected("OpenAPI 3 문서가 아닙니다");
+  assert.deepEqual(await probeBody(t, '{"openapi":"3.0.0"}'), reason);
+  assert.deepEqual(
+    await probeBody(t, '{"openapi":"3.0.0","paths":[]}'),
+    reason,
+  );
+  assert.deepEqual(await probeBody(t, "[]"), reason);
+  assert.deepEqual(await probeBody(t, "null"), reason);
 });
 
-test("JSON이 아니거나 객체가 아니면 후보가 아니다", async (t) => {
-  assert.equal(await probeBody(t, "<html>Swagger UI</html>"), null);
-  assert.equal(await probeBody(t, "[]"), null);
-  assert.equal(await probeBody(t, "null"), null);
+test("JSON이 아니면 후보가 아니다", async (t) => {
+  assert.deepEqual(
+    await probeBody(t, "<html>Swagger UI</html>"),
+    rejected("응답이 JSON이 아닙니다"),
+  );
 });
 
-test("2xx가 아닌 응답은 후보가 아니다", async (t) => {
+test("2xx가 아닌 응답은 상태 코드를 알려준다", async (t) => {
   const port = await serve(t, at("/api-json", SPEC));
-  assert.equal(await probeSpec(`http://localhost:${port}/other`), null);
+  assert.deepEqual(
+    await probeSpec(`http://localhost:${port}/other`),
+    rejected("응답 상태 404"),
+  );
 });
 
-test("연결할 수 없으면 후보가 아니다", async () => {
+test("연결할 수 없으면 그렇게 알려준다", async () => {
   const port = await closedPort();
-  assert.equal(await probeSpec(`http://localhost:${port}/api-json`), null);
+  assert.deepEqual(
+    await probeSpec(`http://localhost:${port}/api-json`),
+    rejected("연결할 수 없습니다"),
+  );
 });
 
-test("2초 안에 응답이 없으면 후보가 아니다", async (t) => {
+test("2초 안에 응답이 없으면 그렇게 알려준다", async (t) => {
   const port = await serve(t, () => {});
   const started = Date.now();
-  assert.equal(await probeSpec(`http://localhost:${port}/api-json`), null);
+  assert.deepEqual(
+    await probeSpec(`http://localhost:${port}/api-json`),
+    rejected("2초 안에 응답이 없습니다"),
+  );
   const elapsed = Date.now() - started;
   assert.ok(elapsed >= 1_900 && elapsed < 4_000, `${elapsed}ms 걸렸다`);
 });

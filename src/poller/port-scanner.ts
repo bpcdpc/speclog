@@ -41,6 +41,9 @@ export type SpecCandidate = {
   endpointCount: number;
 };
 
+export type ProbeResult =
+  { ok: true; candidate: SpecCandidate } | { ok: false; reason: string };
+
 export function scanForSpec(): Promise<SpecCandidate[]> {
   return scanTargets(SCAN_PORTS, SCAN_PATHS);
 }
@@ -56,36 +59,56 @@ export async function scanTargets(
     .filter((_port, index) => open[index])
     .flatMap((port) => paths.map((path) => `http://localhost:${port}${path}`));
   const found = await Promise.all(urls.map(probeSpec));
-  return found.filter((candidate) => candidate !== null);
+  return found.flatMap((result) => (result.ok ? [result.candidate] : []));
 }
 
-// 주소 하나가 OpenAPI 3 문서를 내주는지 본다. 어떤 이유로든 아니면 null
-export async function probeSpec(url: string): Promise<SpecCandidate | null> {
-  let parsed: unknown;
+// 주소 하나가 OpenAPI 3 문서를 내주는지 본다. 아니면 이유를 돌려준다 —
+// 직접 입력한 주소가 왜 안 되는지 사용자가 알아야 고칠 수 있다
+export async function probeSpec(url: string): Promise<ProbeResult> {
+  let text: string;
   try {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
       headers: { accept: "application/json" },
     });
     if (!response.ok) {
-      return null;
+      return rejected(`응답 상태 ${response.status}`);
     }
-    parsed = JSON.parse(await response.text());
-  } catch {
-    return null;
+    text = await response.text();
+  } catch (err) {
+    return rejected(
+      err instanceof Error && err.name === "TimeoutError"
+        ? `${PROBE_TIMEOUT_MS / 1000}초 안에 응답이 없습니다`
+        : "연결할 수 없습니다",
+    );
   }
 
-  if (!isRecord(parsed)) {
-    return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return rejected("응답이 JSON이 아닙니다");
   }
-  // swagger: "2.0" 문서에는 openapi 필드가 없어서 여기서 걸러진다
-  const { openapi, paths, info } = parsed;
+  if (!isRecord(parsed)) {
+    return rejected("OpenAPI 3 문서가 아닙니다");
+  }
+  const { openapi, swagger, paths, info } = parsed;
+  if (typeof openapi !== "string" && typeof swagger === "string") {
+    return rejected("Swagger 2.0 문서입니다. OpenAPI 3만 받습니다");
+  }
   if (typeof openapi !== "string" || !isRecord(paths)) {
-    return null;
+    return rejected("OpenAPI 3 문서가 아닙니다");
   }
   const title =
     isRecord(info) && typeof info.title === "string" ? info.title : null;
-  return { url, title, endpointCount: countEndpoints(paths) };
+  return {
+    ok: true,
+    candidate: { url, title, endpointCount: countEndpoints(paths) },
+  };
+}
+
+function rejected(reason: string): ProbeResult {
+  return { ok: false, reason };
 }
 
 // 경로 항목에는 parameters, summary 같은 키도 있다. HTTP 메서드만 센다

@@ -37,6 +37,8 @@ export type PollerState = {
   // 이어진 요청 실패 횟수. 응답을 받으면 0으로 돌아간다
   failureCount: number;
   problem: PollProblem | null;
+  // 문제의 원인. "연결할 수 없습니다 (ECONNREFUSED)", "응답 상태 404" 같은 문구
+  message: string | null;
 };
 
 export type PollResult =
@@ -48,6 +50,7 @@ export type PollerStatus = {
   connected: boolean;
   lastSuccessAt: Date | null;
   problem: PollProblem | null;
+  message: string | null;
   specUrl: string;
 };
 
@@ -89,14 +92,14 @@ export function startPoller(
     if (stopped) {
       return;
     }
-    if (result.kind === "updated") {
-      onEvent({ type: "spec", specHash: result.specHash });
-    }
     const status = getPollerStatus(state);
-    const current = `${status.connected} ${status.problem}`;
+    const current = describeStatus(status);
     if (current !== reported) {
       reported = current;
       onEvent({ type: "status", status });
+    }
+    if (result.kind === "updated") {
+      onEvent({ type: "spec", specHash: result.specHash });
     }
     specTimer = setTimeout(pollLoop, nextPollDelay(state));
   };
@@ -161,6 +164,7 @@ export function getPollerStatus(state: PollerState): PollerStatus {
     connected: state.connected,
     lastSuccessAt: state.lastSuccessAt,
     problem: state.problem,
+    message: state.message,
     specUrl: state.specUrl,
   };
 }
@@ -279,7 +283,16 @@ function blankState(dir: string, specUrl: string): PollerState {
     lastSuccessAt: null,
     failureCount: 0,
     problem: null,
+    message: null,
   };
+}
+
+// 알릴 만큼 달라졌는지를 가르는 열쇠. 요청 실패는 원인까지 본다 — 서버가 꺼져
+// 있다가(연결 불가) 켜졌는데 주소가 틀린 경우(404)를 알려야 한다. 그 밖의 원인
+// 문구는 임시 파일 이름처럼 매번 달라지는 것이 섞여 있어 보지 않는다
+function describeStatus(status: PollerStatus): string {
+  const detail = status.problem === "request" ? status.message : "";
+  return `${status.connected} ${status.problem} ${detail}`;
 }
 
 // 시작할 때의 비교 기준은 지금 있는 spec.json의 해시다. git을 읽지 않는다 (FR-1.6).
@@ -297,6 +310,7 @@ async function readBaselineHash(dir: string): Promise<string | null> {
 function succeed(state: PollerState, result: PollResult): PollResult {
   state.lastSuccessAt = new Date();
   state.problem = null;
+  state.message = null;
   return result;
 }
 
@@ -306,6 +320,7 @@ function fail(
   message: string,
 ): PollResult {
   state.problem = problem;
+  state.message = message;
   return { kind: "failed", problem, message };
 }
 

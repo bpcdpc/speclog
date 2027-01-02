@@ -441,9 +441,9 @@ test("startPoller는 바로 첫 폴링을 하고 spec과 status를 알린다", a
 
   assert.deepEqual(
     log.events.map((e) => e.type),
-    ["spec", "status"],
+    ["status", "spec"],
   );
-  assert.deepEqual(log.events[0], {
+  assert.deepEqual(log.events[1], {
     type: "spec",
     specHash: sha256Hex(normalizeSpec(RAW_A)),
   });
@@ -506,6 +506,7 @@ test("같은 실패가 이어지면 status를 한 번만 알리고 간격을 늘
         connected: false,
         lastSuccessAt: null,
         problem: "request",
+        message: "응답 상태 503",
         specUrl: server.url,
       },
     },
@@ -520,14 +521,14 @@ test("같은 실패가 이어지면 status를 한 번만 알리고 간격을 늘
   assert.equal(server.requests, 2);
   assert.equal(log.events.length, 1);
 
-  // 서버가 돌아오면 spec과 status가 나온다. 두 번 실패한 뒤라 20초를 기다린다
+  // 서버가 돌아오면 status와 spec이 나온다. 두 번 실패한 뒤라 20초를 기다린다
   server.respond(ok(RAW_A));
-  const recovered = log.next("status");
+  const recovered = log.next("spec");
   t.mock.timers.tick(20_000);
   await recovered;
   assert.deepEqual(
     log.events.map((e) => e.type),
-    ["status", "spec", "status"],
+    ["status", "status", "spec"],
   );
   assert.equal(poller.getStatus().connected, true);
   assert.equal(poller.getStatus().problem, null);
@@ -654,4 +655,27 @@ test("git 저장소가 아니어도 폴링은 돌고 head는 알리지 않는다
   t.mock.timers.tick(5_000);
   await settle();
   assert.equal(log.events.filter((e) => e.type === "head").length, 0);
+});
+
+test("요청 실패의 원인이 달라지면 status를 다시 알린다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const dir = await makeDir(t);
+  const server = fakeFetch(t, unavailable);
+  const log = collect();
+
+  const first = log.next("status");
+  const poller = startPoller(dir, server.url, log.onEvent);
+  t.after(() => poller.stop());
+  await first;
+  assert.equal(poller.getStatus().message, "응답 상태 503");
+
+  // 서버는 떴는데 주소가 틀린 경우
+  server.respond(() => new Response(null, { status: 404 }));
+  const changed = log.next("status");
+  t.mock.timers.tick(10_000);
+  await changed;
+  const last = log.events.at(-1);
+  assert.ok(last?.type === "status");
+  assert.equal(last.status.problem, "request");
+  assert.equal(last.status.message, "응답 상태 404");
 });
