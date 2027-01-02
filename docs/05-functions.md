@@ -10,6 +10,7 @@
 | v0.6 | 2027.01.01 FRI | 폴러: 간격 기준, 백오프 방식, 타임아웃 10초, 받는 도중 크기 확인, 쓰기 순서, 문제 종류, `status` 이벤트 시점 |
 | v0.7 | 2027.01.01 FRI | 폴러: `createPollerState`, `nextPollDelay` 추가, `state` 항목 |
 | v0.8 | 2027.01.02 SAT | 포트 스캔 목록과 방식, `probeSpec` 추가. `confirmCandidate` 를 `chooseCandidate` 로. `promptSpecUrl` 확인 절차. 폴러 상태의 원인 문구 |
+| v0.9 | 2027.01.02 SAT | `probeSpec` 반환, `scanTargets`, `openPrompt`, `formatEvent` 추가. 묻는 함수의 인자. `status` 이벤트 순서와 요청 실패의 원인 |
 
 실제로 작성할 함수의 목록이다. 시그니처는 TypeScript로 적되 세부 타입은 생략한다.
 API 명세 문서 의 HTTP 엔드포인트와 MCP 도구는 여기의 코어 함수를 그대로 노출한다.
@@ -228,13 +229,15 @@ sha 기준이라 캐시 무효화가 필요 없다.
 시작 시 `readWorkingSpec` 의 해시로 초기화한다 (FR-1.6). 폴러는 `spec`, `head`, `status`
 세 종류의 이벤트를 `onEvent` 로 낸다. `status` 는 상태가 바뀔 때만 낸다. 마지막 성공 시각은
 응답을 받아 정규화까지 된 때다 — 내용이 직전과 같아 일찍 끝난 경우도 성공이다.
+`status` 는 `spec` 보다 먼저 낸다. 요청 실패는 원인이 달라져도 다시 알린다.
 
 ### `port-scanner.ts`
 
 | 함수 | 시그니처 | 역할 |
 | --- | --- | --- |
 | `scanForSpec` | `() => Promise<SpecCandidate[]>` | 열린 포트를 먼저 찾고 그 포트에만 경로를 요청한다. 제목, 엔드포인트 수 포함. FR-1.8 |
-| `probeSpec` | `(url) => Promise<SpecCandidate \| null>` | 주소 하나를 요청해 후보인지 본다. JSON 객체이고 `openapi` 문자열과 `paths` 객체가 있어야 한다. 타임아웃 2초 |
+| `probeSpec` | `(url) => Promise<ProbeResult>` | 주소 하나를 요청해 후보인지 본다. JSON 객체이고 `openapi` 문자열과 `paths` 객체가 있어야 한다. 타임아웃 2초. 아니면 이유를 돌려준다 |
+| `scanTargets` | `(ports, paths) => Promise<SpecCandidate[]>` | `scanForSpec` 의 본체. 포트와 경로를 받는다 |
 
 포트는 3000~3009, 8000~8009, 8080~8089, 4000, 5000이다. 경로는 `/api-json`, `/docs-json`,
 `/swagger-json`, `/openapi.json`, `/v3/api-docs`, `/swagger/v1/swagger.json`, `/openapi/v1.json`,
@@ -267,8 +270,10 @@ sha 기준이라 캐시 무효화가 필요 없다.
 | `runDefault` | `(cwd) => Promise<void>` | init 확인 → 설정 확보 → 폴러 + 서버 → 브라우저. FR-9.1. M1은 폴러만, 터미널 출력 |
 | `runInit` | `(cwd) => Promise<void>` | FR-9.2 |
 | `runMcp` | `(cwd) => Promise<void>` | FR-9.3 |
-| `chooseCandidate` | `(candidates) => Promise<SpecCandidate \| null>` | 하나면 Y/n, 여럿이면 번호로 고른다. 거부하면 `null` |
-| `promptSpecUrl` | `() => Promise<string>` | 후보가 없거나 거부했을 때. `http://` 가 빠지면 붙인다. `probeSpec` 이 실패하면 이유를 보여주고 다시 묻는다 |
+| `chooseCandidate` | `(prompt, candidates) => Promise<SpecCandidate \| null>` | 하나면 Y/n, 여럿이면 번호로 고른다. 거부하면 `null` |
+| `promptSpecUrl` | `(prompt) => Promise<string>` | 후보가 없거나 거부했을 때. `http://` 가 빠지면 붙인다. `probeSpec` 이 실패하면 이유를 보여주고 다시 묻는다 |
+| `openPrompt` | `() => Prompt` | 터미널 입력 하나를 열어 묻는 함수들이 같이 쓴다 |
+| `formatEvent` | `(event) => string` | 폴러 이벤트 하나를 터미널 한 줄로. M1 |
 | `openBrowser` | `(url) => Promise<void>` | |
 | `runResolve` | `(cwd) => Promise<void>` | `isSpecConflicted` 가 아니면 종료. `fetchSpec` 이 되면 `normalizeSpec` → `writeWorkingSpec`, 안 되면 `readSpecAt('HEAD')` → `writeWorkingSpec`. 그 뒤 `stageSpec`. FR-9.4 |
 
