@@ -11,6 +11,7 @@
 | v0.7 | 2027.01.01 FRI | 폴러: `createPollerState`, `nextPollDelay` 추가, `state` 항목 |
 | v0.8 | 2027.01.02 SAT | 포트 스캔 목록과 방식, `probeSpec` 추가. `confirmCandidate` 를 `chooseCandidate` 로. `promptSpecUrl` 확인 절차. 폴러 상태의 원인 문구 |
 | v0.9 | 2027.01.02 SAT | `probeSpec` 반환, `scanTargets`, `openPrompt`, `formatEvent` 추가. 묻는 함수의 인자. `status` 이벤트 순서와 요청 실패의 원인 |
+| v0.10 | 2027.01.02 SAT | `isSpecConflicted` 를 `readSpecConflict` 로. `readSpecAt` 의 `:3` 과 원본 출력. `runResolve` 의 충돌 상태와 선택 순서 |
 
 실제로 작성할 함수의 목록이다. 시그니처는 TypeScript로 적되 세부 타입은 생략한다.
 API 명세 문서 의 HTTP 엔드포인트와 MCP 도구는 여기의 코어 함수를 그대로 노출한다.
@@ -72,10 +73,10 @@ src/
 | `readHeadSha` | `(dir) => Promise<string \| null>` | 커밋 감지 (폴러가 5초마다 비교) |
 | `readUserEmail` | `(dir) => Promise<string \| null>` | FR-2.9 |
 | `listSpecCommits` | `(dir) => Promise<Commit[]>` | `git log -- .speclog/spec.json`. sha, author, date, subject, body. 최신 위 |
-| `readSpecAt` | `(dir, ref) => Promise<string \| null>` | `git show <ref>:.speclog/spec.json`. `HEAD`, sha, 태그. CR 제거 (FR-2.14) |
+| `readSpecAt` | `(dir, ref) => Promise<string \| null>` | `git show <ref>:.speclog/spec.json`. `HEAD`, sha, 태그. 충돌 중에는 `:3` 으로 상대 쪽을 읽는다. 출력을 다듬지 않고 받는다 — 끝 줄바꿈이 빠지면 해시가 달라진다. CR 제거 (FR-2.14) |
 | `isSpecModified` | `(dir) => Promise<boolean>` | `git status --porcelain -- .speclog/spec.json` |
 | `didCommitTouchSpec` | `(dir, sha) => Promise<boolean>` | FR-4.10 판정용 |
-| `isSpecConflicted` | `(dir) => Promise<boolean>` | `git status --porcelain` 에서 `.speclog/spec.json` 이 `UU`. FR-9.4 |
+| `readSpecConflict` | `(dir) => Promise<string \| null>` | `git status --porcelain` 에서 `.speclog/spec.json` 의 충돌 상태 코드. `UU`, `AA`, `UD`, `DU` 같은 두 글자이고 충돌이 아니면 `null`. FR-9.4 |
 | `stageSpec` | `(dir) => Promise<void>` | `git add .speclog/spec.json`. FR-9.4 |
 
 ---
@@ -275,7 +276,7 @@ sha 기준이라 캐시 무효화가 필요 없다.
 | `openPrompt` | `() => Prompt` | 터미널 입력 하나를 열어 묻는 함수들이 같이 쓴다 |
 | `formatEvent` | `(event) => string` | 폴러 이벤트 하나를 터미널 한 줄로. M1 |
 | `openBrowser` | `(url) => Promise<void>` | |
-| `runResolve` | `(cwd) => Promise<void>` | `isSpecConflicted` 가 아니면 종료. `fetchSpec` 이 되면 `normalizeSpec` → `writeWorkingSpec`, 안 되면 `readSpecAt('HEAD')` → `writeWorkingSpec`. 그 뒤 `stageSpec`. FR-9.4 |
+| `runResolve` | `(cwd) => Promise<void>` | `readSpecConflict` 가 `null` 이면 종료. `UU`, `AA`, `UD`, `DU` 가 아니면 다루지 않는다고 알리고 종료. `fetchSpec` 과 `normalizeSpec` 이 되면 그것을, 안 되면 `readSpecAt('HEAD')`, 그것도 없으면 `readSpecAt(':3')` 을 `writeWorkingSpec`. 그 뒤 `stageSpec`. `config.json` 은 `readRepoConfig` 로 읽는다 (FR-2.15, 2.16). FR-9.4 |
 
 ---
 
@@ -302,7 +303,7 @@ sha 기준이라 캐시 무효화가 필요 없다.
 | **5 커밋과 공유** | 미커밋 표시 | `getUncommittedChanges` → 사이드바 마커, 개요 블록 |
 | | 커밋 후 | `checkHead` → `head` 이벤트 → `startEventStream` 이 브라우저에 전달 → 브라우저가 `getTimeline` 재요청 |
 | | 누락 경고 | `detectStagingMiss` → `getPollerStatus` |
-| | 머지 충돌 | `runResolve` (→ `isSpecConflicted`, `fetchSpec` 또는 `readSpecAt`, `normalizeSpec`, `writeWorkingSpec`, `stageSpec`) |
+| | 머지 충돌 | `runResolve` (→ `readSpecConflict`, `readRepoConfig`, `fetchSpec` 또는 `readSpecAt`, `normalizeSpec`, `writeWorkingSpec`, `stageSpec`) |
 | **6 이력 탐색** | 시간축 | `getTimeline` (→ `listSpecCommits`, 커밋마다 `readSpecAt` → `diffSpecs` → `summarizeDiff`) |
 | | 펼침 | `getCommitDetail` (→ `diffSpecs`, entries 조인, `findRenameCandidates`) |
 | | 시점 보기 | `getSpecAt` → `listEndpoints`, 마커는 `diffSpecs`(직전 대비) |
