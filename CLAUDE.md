@@ -102,7 +102,7 @@ OpenAPI 스펙을 git 이력과 결합해 엔드포인트 단위 변경 이력�
 - M0 완료. speclog@0.0.1 배포. 문서는 2027-01-02 기준 (04 v0.6, 01 v0.9, 02 v0.4, 05 v0.10, 06 v0.2, 00 v0.2)
 - 구현 전 미결은 전부 닫혔다. 원자적 쓰기, CRLF, 긴 숫자, 되돌림 감지 한계, M1 실행 범위, UC-3 표기
 - M1 구현 완료, 배포 전. `speclog`(스캔과 선택, 폴링, 터미널 출력), `speclog init`, `speclog resolve` 가 동작한다. npm에는 아직 0.0.1(init만)이 올라가 있다
-- 폴러 배포 전에 정할 것: 재시작마다 값이 바뀌는 스펙의 안내 방식(README가 후보). 넣을 내용은 NestJS의 `default: new Date()`, FastAPI의 `default=datetime.now()` 와 `default=uuid4()`, 대안인 `default_factory`, 서버 프로세스가 여럿이면 폴링마다 바뀐다는 점
+- 재시작마다 값이 바뀌는 스펙은 README의 한 절로 안내한다. 터미널에서 알리는 기능은 실제 불편이 확인되면 다시 본다. README는 한국어만 둔다
 - M1 검증 결과: NestJS 12는 재시작, 재빌드, watch 리로드, 다른 경로 재설치에서 정규화 해시가 같았다. swagger CLI 플러그인을 켠 구성도 같다. macOS, Node 24에서만 봤다. 샘플은 이 레포 옆의 `speclog-sample-nest`(로컬 전용), `scripts/verify.sh` 로 다시 돌린다. 데코레이터의 `default: new Date()` 와 `example: new Date()` 는 재시작마다 스펙을 바꾸며 정규화로 흡수할 수 없다
 - M1 검증 결과(FastAPI): FastAPI 0.170, Pydantic 2.14는 재시작, `--reload` 리로드, 워커 2개, 다른 경로 재설치에서 원본 해시까지 같았다. 실제 `speclog` 를 붙이고 서버를 세 번 재시작해도 `spec.json` 이 다시 쓰이지 않았다. macOS, Python 3.13에서만 봤다. 집합 기본값은 Pydantic이 정렬해서 내보내므로 흔들리지 않는다. 2^53을 넘는 정수는 그대로 보존된다. 샘플은 이 레포 옆의 `speclog-sample-fastapi`(로컬 전용, `uv` 필요), `scripts/verify.sh` 로 다시 돌린다. `default=datetime.now()`, `examples=[datetime.now()]`, `default=uuid4()` 는 서버가 뜰 때의 값이 스펙에 굳어 재시작마다 바뀌고, 워커가 여럿이면 폴링마다 바뀔 수 있다. `default_factory` 는 스펙에 값이 나오지 않아 괜찮다
 - M1 검증 남은 것: git show 성능 — 합성 이력으로. 재시작마다 배열 순서가 흔들리는 프레임워크가 나오면 정규화에서 정렬할지 그때 다시 본다. NestJS와 FastAPI에서는 나오지 않았다. diff 부담은 linguist-generated로 해결되어 검증 대상에서 뺐다
